@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Impact Landscapes: see what your food does to the planet, from the air</title>
+<meta name="description" content="Fly over the environmental impact of 2,451 foods. Every field is one step in making them. The larger the field, the heavier the impact.">
+<meta property="og:title" content="Impact Landscapes">
+<meta property="og:description" content="Put together your own meal and see from the air what it does to climate, water and land.">
+<meta property="og:image" content="https://mscheve.github.io/impact-landscapes-rebuilt-with-ai/pics/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f4f6ee">
+<link rel="icon" href="pics/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/work-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>Impact Landscapes</h1>
+  <nav id="sets" class="tabs" aria-label="Choose what to look at"></nav>
+  <div class="tools">
+    <button data-do="tour" type="button">How it works</button>
+    <button data-do="about" type="button" class="wide">About the figures</button>
+  </div>
+</header>
+<section class="choose" id="choose" aria-label="Choose what is in view"></section>
+<main>
+  <div class="view">
+    <div id="heads" class="heads"></div>
+    <div id="stage" class="stage">
+      <canvas id="land" aria-hidden="true"></canvas>
+      <div id="tip" class="tip" hidden></div>
+      <div id="caption" class="caption" role="region" aria-label="How it works" hidden></div>
+    </div>
+    <div class="legend">
+      <div class="scale" id="scale">
+        <span class="what" id="scale-what"></span>
+        <canvas id="ramp" width="640" height="36" aria-hidden="true"></canvas>
+        <ol class="ticks"><li style="left:14.1%">1%</li><li style="left:31.6%">5%</li><li style="left:54.8%">15%</li><li style="left:77.5%">30%</li><li style="left:100%">50%+</li></ol>
+      </div>
+      <fieldset class="detail"><legend>Layers in view</legend>
+        <button type="button" id="less" aria-label="Show fewer layers">−</button><output id="layers" aria-live="polite">1</output><button type="button" id="more" aria-label="Show more layers">+</button>
+      </fieldset>
+      <div class="switches">
+        <label id="stretch" title="Compares the fields in view with each other instead of with the whole"><input type="checkbox" id="relative"> Compare only what is in view</label>
+        <label><input type="checkbox" id="safe"> Colour-blind safe</label>
+      </div>
+      <ul id="key" class="key" aria-label="What you see on the land"></ul>
+    </div>
+  </div>
+  <aside class="panel" aria-label="What you are looking at">
+    <nav id="trail" class="trail" aria-label="Where you are"></nav>
+    <p id="story" class="story" aria-live="polite"></p>
+    <p id="gap" class="aside"></p>
+    <p id="drive" class="aside"></p>
+    <button type="button" id="follow" class="follow"></button>
+    <ul id="rows" class="rows"></ul>
+    <p id="about" class="about"></p>
+    <section id="extras" class="extras"></section>
+    <div id="takeaway" class="takeaway">
+      <button data-do="share" type="button">Share this view</button>
+      <button data-do="image" type="button">Save image</button>
+      <button data-do="table" type="button">Save table</button>
+    </div>
+  </aside>
+</main>
+<footer>
+  <p class="slim"><button data-do="about" type="button" class="plain">About the figures</button></p>
+  <p>Built in 2026 with Claude, after Martijn Scheve’s <a href="https://mscheve.github.io/ImpactLandscapes/">2022 original</a>.
+  Data: ADEME, Agribalyse 3.0.1 and 3.2.
+  <a href="https://github.com/mscheve/impact-landscapes-rebuilt-with-ai">Code and method</a></p>
+</footer>
+<dialog id="about-box" class="about-box" aria-labelledby="about-title">
+  <button type="button" class="off" data-close aria-label="Close">×</button>
+  <h2 id="about-title">About the figures</h2>
+  <h3>What you see</h3>
+  <p>Making food has an effect on nature and people. Researchers add up every step, from the field to your plate. Here each step is a field in a landscape, and its size follows its share.</p>
+  <p>The ground shows which kind of harm you are looking at, and how heavy it is. A light step is a green field. A heavy one is parched and brown for climate, open water for water, ploughed soil for land. What stands on the field shows what kind of step it is, such as livestock or a factory. The dashed ring around a lighter product has the size of the heaviest one in view.</p>
+  <h3>Why not everything is CO₂</h3>
+  <p>Greenhouse gases can be turned into one figure, kilos of CO₂. Water and land cannot, they do harm in a different way. To put the kinds side by side, the European Commission compares each with what an average person in the world causes in a year, and then gives each a weight. Climate counts for 21% and water for 9%. Those weights are a choice, not a law of nature. The grouping in six colours was made for this page.</p>
+  <h3>Where it comes from</h3>
+  <ul>
+    <li>2,451 foods: <a href="https://doc.agribalyse.fr/documentation">Agribalyse 3.2</a>, 2024, from ADEME, the French environment agency.</li>
+    <li>Chocolate, pizza and apple: Agribalyse 3.0.1, worked out in more steps for the 2022 version. Do not compare these with the 2,451 foods, they are counted differently.</li>
+    <li>Protein and calories: <a href="https://ciqual.anses.fr/">Ciqual</a>, 2025, from Anses, the French food agency.</li>
+    <li>Driving: 214 grams of CO₂ per kilometre for the fuel of a petrol or diesel car, from <a href="https://impactco2.fr/">Impact CO2</a> by ADEME.</li>
+  </ul>
+  <h3>What to keep in mind</h3>
+  <ul>
+    <li>These are averages for food as it is sold in France. Your own steak or tomato can be lighter or heavier.</li>
+    <li>Small differences mean little. Look for the large ones.</li>
+    <li>A kilo of cheese and a kilo of milk are not the same meal. Count per 100 g of protein or per 1,000 kcal to compare more fairly, or put together your own meal.</li>
+  </ul>
+  <h3>Your own data</h3>
+  <p>Any table works in which things add up: emissions, costs, energy, hours. Use one column for each level and put the amounts last. Subtotals are not needed.</p>
+  <table><tr><th>Department</th><th>Kind</th><th>Amount (tonnes CO2)</th></tr><tr><td>Office</td><td>Heating</td><td>12</td></tr><tr><td>Office</td><td>Electricity</td><td>5</td></tr><tr><td>Vans</td><td>Diesel</td><td>31</td></tr></table>
+  <p>The files of the 2022 version also work, with the columns id, parent_id, Process and Amount. <a href="data/2022/TableApple1kg_ClimateChange.csv" download="apple.csv">Here is one</a>. Your table is only read in your browser and is not sent anywhere.</p>
+</dialog>
+<noscript><p class="noscript">The landscapes are drawn in your browser, so this page needs JavaScript.</p></noscript>
+</body>
+</html>
