@@ -118,7 +118,7 @@ const isOpen = (n, focus) => within(focus, n) || (within(n, focus) && n.depth < 
 
 /** fly: move there instead of being there. travel: the person went somewhere, so the back button should lead back. */
 function goTo(key, { fly = true, push = true, travel = true } = {}) {
-  if (!lands.length) { cancelAnimationFrame(flight); flight = null; state.at = ''; paint(); panel(); legend(); remember(push && travel); return; }
+  if (!lands.length) { cancelAnimationFrame(flight); flight = null; state.at = ''; paint(); panel(); legend(); remember(push, travel); return; }
   const before = lands.map((l) => l.focus);
   if (!lands.some((l) => { const n = find(l.root, key); return n && (n.children.length || !n.depth); })) key = nearest(key);
   state.at = key;
@@ -171,7 +171,7 @@ function goTo(key, { fly = true, push = true, travel = true } = {}) {
   };
   cancelAnimationFrame(flight);
   jump ? step(0) : (flight = requestAnimationFrame(step));
-  remember(push && travel);
+  remember(push, travel);
   heads(); panel(); layerButtons();
 }
 const nearest = (key) => { while (key) { key = key.slice(0, key.lastIndexOf('/')); if (lands.some((l) => find(l.root, key)?.children.length)) return key; } return ''; };
@@ -458,7 +458,12 @@ const controls = bars({
 for (const type of ['dragover', 'drop']) addEventListener(type, (e) => { if (state.set === 'own') e.preventDefault(); });
 
 /* ---------- address, link, image, table ---------- */
-function remember(push) {
+let shown;
+/** Another subject or another place is a step the back button can undo; a finer setting is not. */
+function remember(push, travel) {
+  const subject = JSON.stringify([state.set, state.set !== 'meal' && state.items, measured() && state.impact, state.set === 'foods' && [state.cut, state.per]]);
+  push &&= travel || subject !== shown;
+  shown = subject;
   const q = new URLSearchParams({ set: state.set });
   if (SETS[state.set] || state.set === 'foods') q.set('items', state.items.join(','));
   if (state.set === 'meal') { q.set('meals', writeMeals(state.meals)); store(() => localStorage, 'meals', q.get('meals')); }
@@ -504,11 +509,11 @@ const download = (blob, name) => { const a = el('a', { href: URL.createObjectURL
 const fileName = (s) => s.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 50) || 'landscape';
 function saveImage() {
   if (!lands.length) return say('There is nothing in view yet.');
-  const w = 1600, h = 1000, c = el('canvas', { width: w * 2, height: h * 2 }), x = c.getContext('2d'), each = (w - 80) / lands.length;
+  const w = 1600, each = (w - 80) / lands.length, h = Math.round(Math.min(1000, each * 0.95 + 270)), low = h - 1000, c = el('canvas', { width: w * 2, height: h * 2 }), x = c.getContext('2d');
   x.scale(2, 2); x.density = 2;
   x.fillStyle = '#eef2e7'; x.fillRect(0, 0, w, h);
   const font = (heavy, s) => { x.font = `${heavy} ${s}px "Work Sans Variable", system-ui, sans-serif`; };
-  const all = lands.map((_, i) => ({ x: 40 + i * each + 10, y: 124, w: each - 20, h: 730 })), cams = targets(all), top = most(lands.map((l) => l.focus));
+  const all = lands.map((_, i) => ({ x: 40 + i * each + 10, y: 124, w: each - 20, h: 730 + low })), cams = targets(all), top = most(lands.map((l) => l.focus));
   lands.forEach((l, i) => {
     const box = all[i];
     drawLandscape(x, { ...viewOf(l, box), cam: cams[i], weave: null });
@@ -518,17 +523,17 @@ function saveImage() {
   });
   x.textAlign = 'left';
   if (!sideBySide()) {
-    for (let i = 0; i < 360; i++) { x.fillStyle = colour(i / 359, impact().theme, state.safe); x.fillRect(50 + i, 892, 1.5, 16); }
-    x.fillStyle = '#1c2612'; font(440, 16); x.fillText($('scale-what').textContent, 50, 880);
+    for (let i = 0; i < 360; i++) { x.fillStyle = colour(i / 359, impact().theme, state.safe); x.fillRect(50 + i, 892 + low, 1.5, 16); }
+    x.fillStyle = '#1c2612'; font(440, 16); x.fillText($('scale-what').textContent, 50, 880 + low);
     x.textAlign = 'center';
-    for (const [s, t] of [[0.01, '1%'], [0.05, '5%'], [0.15, '15%'], [0.3, '30%'], [0.5, '50%+']]) x.fillText(t, 50 + weight(s) * 360, 929);
+    for (const [s, t] of [[0.01, '1%'], [0.05, '5%'], [0.15, '15%'], [0.3, '30%'], [0.5, '50%+']]) x.fillText(t, 50 + weight(s) * 360, 929 + low);
     x.textAlign = 'left';
   }
   let at = sideBySide() ? 50 : 480;
   font(440, 16);
-  for (const li of $('key').children) { const t = li.textContent, wide = x.measureText(t).width + 54; if (at + wide > w - 40) break; x.drawImage(li.querySelector('img'), at, 887, 26, 26); x.fillStyle = '#1c2612'; x.fillText(t, at + 34, 906); at += wide; }
+  for (const li of $('key').children) { const t = li.textContent, wide = x.measureText(t).width + 54; if (at + wide > w - 40) break; x.drawImage(li.querySelector('img'), at, 887 + low, 26, 26); x.fillStyle = '#1c2612'; x.fillText(t, at + 34, 906 + low); at += wide; }
   x.textAlign = 'right'; x.fillStyle = '#56624a';
-  x.fillText(`Impact Landscapes${state.set === 'own' ? '' : `. Data: ADEME, Agribalyse ${measured() ? '3.2' : '3.0.1'}`}`, w - 50, 965);
+  x.fillText(`Impact Landscapes${state.set === 'own' ? '' : `. Data: ADEME, Agribalyse ${measured() ? '3.2' : '3.0.1'}`}`, w - 50, 965 + low);
   c.toBlob((b) => { download(b, `${fileName(lands.map((l) => nameOf(l)).join(' '))}.png`); say('Image saved.'); });
 }
 function saveTable() {

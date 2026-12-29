@@ -220,4 +220,5 @@ footer p { margin: 0; }
 }
 @media (max-width: 420px) { h1 { font-size: 1.12rem; } }
 @media (max-width: 380px) { h1 { font-size: 1.02rem; } .tools button { font-size: .8rem; padding: 9px 4px; } .tabs button { padding: 9px 6px; font-size: .89rem; } }
+@media (max-width: 350px) { .tabs button { padding: 9px 3px; font-size: .82rem; } }
 @media print { .choose, .tools, .takeaway, .legend .detail, .switches, footer { display: none; } }
