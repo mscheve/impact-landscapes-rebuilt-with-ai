@@ -103,7 +103,7 @@ function measure(node) {
   node.seed = hash(node.key || node.name);
 }
 
-const edgeDistance = (p, [x, y]) => {
+export const edgeDistance = (p, [x, y]) => {
   let d = Infinity;
   for (let i = 0; i < p.length; i++) {
     const [ax, ay] = p[i], [bx, by] = p[(i + 1) % p.length];

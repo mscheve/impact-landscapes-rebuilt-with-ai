@@ -1,76 +1,8 @@
 // Paints landscapes as farmland seen from the air.
-import { random } from './layout.js';
-import { colour, drought } from './colour.js';
-
-const TILE = 256;
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-function tile(paint) {
-  const c = document.createElement('canvas');
-  c.width = c.height = TILE;
-  paint(c.getContext('2d'));
-  return c;
-}
-
-// Three kinds of ground. They only darken and lighten, the colour comes from the field itself.
-const makeTiles = () => ({
-  // crops in rows, bushy and uneven
-  lush: tile((g) => {
-    const r = random(7);
-    for (let y = 0; y < TILE; y += 16) {
-      g.fillStyle = 'rgba(12,30,0,.26)';
-      g.fillRect(0, y + 10, TILE, 6);
-      for (let x = 0; x < TILE; x += 8) {
-        const s = 3.6 + r() * 2;
-        for (const dx of x < 8 ? [0, TILE] : [0]) {
-          g.fillStyle = `rgba(10,30,0,${0.1 + r() * 0.12})`;
-          g.beginPath(); g.arc(x + dx + 1, y + 6.4, s, 0, 7); g.fill();
-          g.fillStyle = `rgba(236,255,170,${0.08 + r() * 0.17})`;
-          g.beginPath(); g.arc(x + dx - 0.6, y + 4.2, s * 0.62, 0, 7); g.fill();
-        }
-      }
-    }
-  }),
-  // ripe grain with the double track of a tractor
-  dry: tile((g) => {
-    const r = random(11);
-    for (let y = 0; y < TILE; y += 4) {
-      g.fillStyle = `rgba(90,60,0,${0.05 + r() * 0.13})`;
-      g.fillRect(0, y, TILE, 1.6);
-      g.fillStyle = `rgba(255,250,210,${r() * 0.16})`;
-      g.fillRect(0, y + 2, TILE, 1.4);
-    }
-    g.fillStyle = 'rgba(80,50,0,.27)';
-    for (const y of [58, 70, 186, 198]) g.fillRect(0, y, TILE, 3.4);
-  }),
-  // bare earth, torn open
-  arid: tile((g) => {
-    const r = random(23), near = (n) => {
-      const dots = Array.from({ length: n * n }, (_, i) => [((i % n) + 0.05 + r() * 0.9) / n, (Math.floor(i / n) + 0.05 + r() * 0.9) / n, r()]);
-      return (u, v) => {
-        let a = 9, b = 9, tone = 0;
-        for (const [px, py, t] of dots) {
-          let dx = Math.abs(u - px) % 1, dy = Math.abs(v - py) % 1;
-          dx = Math.min(dx, 1 - dx); dy = Math.min(dy, 1 - dy);
-          const d = Math.sqrt(dx * dx + dy * dy);
-          if (d < a) { b = a; a = d; tone = t; } else if (d < b) b = d;
-        }
-        return [b - a, tone];
-      };
-    }, large = near(4), fine = near(9), img = g.createImageData(TILE, TILE), w = 2 * Math.PI / TILE;
-    for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
-      const u = x / TILE + 0.011 * Math.sin(y * w * 5) + 0.006 * Math.sin(y * w * 13 + 1), v = y / TILE + 0.011 * Math.sin(x * w * 5 + 2) + 0.006 * Math.sin(x * w * 11);
-      const [d1, t1] = large(u, v), [d2, t2] = fine(u, v), k = (y * TILE + x) * 4;
-      const crack = Math.max(0.62 * (1 - smooth(0.003, 0.014, d1)), 0.3 * (1 - smooth(0.002, 0.008, d2)) * (t1 > 0.35 ? 1 : 0.3));
-      const light = (t1 - 0.5) * 0.09 + (t2 - 0.5) * 0.07 + (r() - 0.5) * 0.07;
-      const on = crack > 0.04;
-      img.data[k] = on ? 26 : light > 0 ? 255 : 20; img.data[k + 1] = on ? 11 : light > 0 ? 226 : 8; img.data[k + 2] = on ? 2 : light > 0 ? 180 : 0;
-      img.data[k + 3] = 255 * (on ? crack : Math.abs(light));
-    }
-    g.putImageData(img, 0, 0);
-  }),
-});
-let tiles;
+import { random, edgeDistance } from './layout.js';
+import { colour, weight, THEMES } from './colour.js';
+import { polygonContains } from '../vendor/voronoi.js';
+import { texture, smooth, sign, draw } from './terrain.js';
 
 /** Everything needed to turn map coordinates into pixels. */
 export const project = (cam, box) => {
@@ -85,23 +17,27 @@ function trace(g, polygon, to) {
   g.closePath();
 }
 
-function ground(g, node, dryness, cam, to) {
-  const kinds = [['lush', 1 - smooth(0.3, 0.52, dryness)], ['dry', smooth(0.3, 0.52, dryness) * (1 - smooth(0.62, 0.84, dryness))], ['arid', smooth(0.62, 0.84, dryness)]];
-  const [x, y] = to(node.middle), turn = ((node.seed % 180) * Math.PI) / 180;
-  for (const [kind, weight] of kinds) {
-    if (weight < 0.02) continue;
-    const pattern = g.createPattern(tiles[kind], 'repeat');
-    // Rows have one width at rest. During a flight the old ones grow and fade while the new ones come in.
-    for (const [k, alpha] of g.weave) {
-      if (alpha < 0.02) continue;
-      const s = (cam.k / k) * (kind === 'arid' ? 0.8 : 0.5);
-      pattern.setTransform(new DOMMatrix().translate(x, y).rotate((turn * 180) / Math.PI).scale(s));
-      g.globalAlpha = weight * alpha * g.fade;
-      g.fillStyle = pattern;
-      g.fill();
-    }
+function fill(g, name, strength, cam, [x, y], turn, zoom) {
+  if (strength < 0.02) return;
+  const pattern = g.createPattern(texture(name), 'repeat');
+  // Rows have one width at rest. During a flight the old ones grow and fade while the new ones come in.
+  for (const [k, alpha] of g.weave) {
+    if (alpha < 0.02) continue;
+    pattern.setTransform(new DOMMatrix().translate(x, y).rotate(turn).scale((cam.k / k) * zoom));
+    g.globalAlpha = strength * alpha * g.fade;
+    g.fillStyle = pattern;
+    g.fill();
   }
   g.globalAlpha = g.fade;
+}
+const ZOOM = { lush: 0.5, dry: 0.5, ploughed: 0.6, scorched: 0.8, lake: 0.8, smog: 1.1, quarry: 0.9, toxic: 1, forest: 0.52 };
+function ground(g, node, heavy, theme, solid, cam, to) {
+  const own = THEMES[theme].ground, turn = node.seed % 180, at = to(node.middle);
+  const grain = theme === 'climate' || theme === 'land', [from, till] = grain ? [0.62, 0.84] : [0.4, 0.66];
+  const last = solid ? 1 : smooth(from, till, heavy), first = solid ? 0 : 1 - smooth(...(grain ? [0.3, 0.52] : [from, till]), heavy);
+  fill(g, 'lush', first, cam, at, turn, ZOOM.lush);
+  if (grain && !solid) fill(g, 'dry', smooth(0.3, 0.52, heavy) * (1 - last), cam, at, turn, ZOOM.dry);
+  fill(g, own, last, cam, at, turn, ZOOM[own]);
 }
 
 // Trees along the hedges of a healthy field. The drier the field, the fewer are left.
@@ -120,10 +56,10 @@ function trees(node) {
   return (node.trees = out);
 }
 
-function plantTrees(g, node, dryness, cam, to, palette) {
-  const left = 0.85 * (1 - smooth(0.2, 0.62, dryness));
+function plantTrees(g, node, heavy, cam, to, safe) {
+  const left = 0.85 * (1 - smooth(0.2, 0.62, heavy));
   if (left <= 0) return;
-  const crown = palette === 'safe' ? ['#0f4353', '#3c8a96'] : ['#264a10', '#6c9a35'];
+  const crown = safe ? ['#0f4353', '#3c8a96'] : ['#264a10', '#6c9a35'];
   for (const [x, y, s, luck] of trees(node)) {
     const r = s * cam.k;
     if (luck > left || r < 1.3) continue;
@@ -137,59 +73,109 @@ function plantTrees(g, node, dryness, cam, to, palette) {
   }
 }
 
+// Where cattle, factories and roads go: loose over the field, clear of the name in the middle.
+function places(node) {
+  if (node.places) return node.places;
+  const r = random(node.seed + 5), size = Math.min(Math.sqrt(node.area) * 0.095, node.room * 0.3), [mx, my] = node.middle, [x0, y0, x1, y1] = node.box, out = [];
+  // roughly how wide this field is on screen once the step above it fills the view, against a name of at most 140 pixels
+  const top = (node.parent ?? node).box, wide = (node.room / (top[2] - top[0])) * 360, fx = Math.min(0.95, 70 / wide), fy = Math.min(0.72, 46 / wide);
+  for (let i = 0; i < 260 && out.length < 5; i++) {
+    const p = [x0 + r() * (x1 - x0), y0 + r() * (y1 - y0)];
+    if (!polygonContains(node.polygon, p) || edgeDistance(node.polygon, p) < size * 1.15) continue;
+    if (((p[0] - mx) / (node.room * fx + size)) ** 2 + ((p[1] - my) / (node.room * fy + size)) ** 2 < 1) continue;
+    if (out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < size * 3)) continue;
+    out.push([...p, size, Math.floor(r() * 12)]);
+  }
+  return (node.places = out);
+}
+function road(g, node, cam, to) {
+  const angle = ((node.seed % 180) * Math.PI) / 180, dx = Math.cos(angle), dy = Math.sin(angle), [mx, my] = node.middle, off = node.room * 0.74;
+  const c = [mx - dy * off, my + dx * off], reach = Math.hypot(node.box[2] - node.box[0], node.box[3] - node.box[1]), w = Math.sqrt(node.area) * 0.1 * cam.k;
+  const a = to([c[0] - dx * reach, c[1] - dy * reach]), b = to([c[0] + dx * reach, c[1] + dy * reach]);
+  g.save(); g.clip();
+  const line = (width, style, dash = []) => { g.lineWidth = width; g.strokeStyle = style; g.setLineDash(dash); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); };
+  line(w * 1.25, 'rgba(240,236,220,.75)'); line(w, '#6a6b68'); line(Math.max(0.8, w * 0.07), '#fbfaf3', [w * 0.45, w * 0.4]);
+  g.restore();
+  return { c, dx, dy, size: w / cam.k };
+}
+function signs(g, node, cam, to) {
+  const name = sign(node), room = node.room * cam.k;
+  if (!name || room < 9) return;
+  if (room < 17) { const [x, y] = to(node.middle); draw(g, name, x, y, room * 0.62, node.seed % 12); return; }
+  if (name === 'transport') {
+    trace(g, node.polygon, to);
+    const { c, dx, dy, size } = road(g, node, cam, to);
+    for (const [t, n] of [[-0.45, 0], [0.5, 1]]) {
+      const p = [c[0] + dx * node.room * t * 1.3, c[1] + dy * node.room * t * 1.3];
+      if (!polygonContains(node.polygon, p) || edgeDistance(node.polygon, p) < size * 0.7) continue;
+      const [x, y] = to(p);
+      g.save(); g.translate(x, y); g.rotate(Math.atan2(dy, dx)); draw(g, name, 0, 0, size * cam.k * 0.62, node.seed + n); g.restore();
+    }
+    return;
+  }
+  for (const [x, y, s, n] of places(node)) if (s * cam.k > 4) { const [px, py] = to([x, y]); draw(g, name, px, py, s * cam.k, n); }
+}
+
 const outside = (node, cam, box) => {
   const [x0, y0, x1, y1] = node.box, cx = box.x + box.w / 2, cy = box.y + box.h / 2;
   return (x1 - cam.x) * cam.k + cx < box.x || (x0 - cam.x) * cam.k + cx > box.x + box.w || (y1 - cam.y) * cam.k + cy < box.y || (y0 - cam.y) * cam.k + cy > box.y + box.h;
 };
 
 /**
- * view: { root, focus, cam, box, reveal(node) → 0..1, reference, palette, hover, label(node), haze: [[node, 0..1]], ring: 0..1,
+ * view: { root, focus, cam, box, reveal(node) → 0..1, reference, safe, theme, label(node), haze: [[node, 0..1]],
  *         weave: [[scale the rows were drawn for, 0..1]] }
+ * A node may carry its own theme. Then its ground says which harm it is, at full strength, and only the size says how much.
  * Returns the fields that ended up on screen, for pointing at them.
  */
 export function drawLandscape(g, view) {
-  tiles ??= makeTiles();
-  const { root, focus, cam, box, palette } = view, to = project(cam, box), shown = [];
+  const { root, focus, cam, box, safe } = view, to = project(cam, box), shown = [];
   g.save();
-  const c = 14, r = box.x + box.w, b = box.y + box.h;
-  g.beginPath(); g.moveTo(box.x + c, box.y);
-  g.arcTo(r, box.y, r, b, c); g.arcTo(r, b, box.x, b, c); g.arcTo(box.x, b, box.x, box.y, c); g.arcTo(box.x, box.y, r, box.y, c);
-  g.closePath(); g.clip();
+  frameOf(g, box);
   g.fade = 1;
   g.weave = view.weave ?? [[cam.k, 1]];
   g.lineJoin = 'round';
 
-  // a slab of land: shadow on the table, earth along the edge
-  const edge = Math.min(9, cam.k * 0.03);
-  if (cam.k * root.box[2] < box.w * 3) {
+  // A slab of land: shadow on the table, earth along the edge. All slabs in view have the size of the heaviest product.
+  // What a lighter one saves is forest, so its area is exactly the difference.
+  const edge = Math.min(9, cam.k * 0.03), full = root.box[2] < 0.995, density = g.density ?? 1, [ox, oy] = to([0, 0]);
+  if (cam.k < box.w * 3) {
     g.save();
-    g.shadowColor = 'rgba(30,40,15,.35)'; g.shadowBlur = 20 * (g.density ?? 1); g.shadowOffsetY = 7 * (g.density ?? 1);
-    trace(g, root.polygon, (p) => { const q = to(p); return [q[0], q[1] + edge]; });
+    g.shadowColor = 'rgba(30,40,15,.35)'; g.shadowBlur = 20 * density; g.shadowOffsetY = 7 * density;
+    g.beginPath(); g.arc(ox, oy + edge, cam.k, 0, 7);
     g.fillStyle = '#3d2817'; g.fill();
     g.restore();
   }
+  if (full) {
+    g.beginPath(); g.arc(ox, oy, cam.k, 0, 7);
+    g.fillStyle = '#2b5f3f'; g.fill();
+    fill(g, 'forest', 1, cam, [ox, oy], 0, ZOOM.forest);
+    g.globalAlpha = 1;
+    g.strokeStyle = '#173324'; g.lineWidth = 2; g.stroke();
+  }
 
-  const lines = [];
-  const visit = (node, fade) => {
+  const lines = [], standing = [];
+  const visit = (node, fade, own) => {
     if (outside(node, cam, box)) return;
-    const t = node.children.length && node.open ? view.reveal(node) : 0;
+    const solid = node.theme ?? own, t = node.children.length && node.open ? view.reveal(node) : 0;
     if (t < 1) {
-      const dryness = drought(node.value / view.reference);
+      const heavy = weight(node.value / view.reference);
       g.fade = g.globalAlpha = fade;
       trace(g, node.polygon, to);
-      g.fillStyle = colour(dryness, palette); g.fill();
+      g.fillStyle = solid && !safe ? THEMES[solid].solid : colour(solid ? 0.5 + (node.seed % 7) * 0.03 : heavy, solid ?? view.theme, safe); g.fill();
       if (node.area * cam.k * cam.k > 150) {
-        ground(g, node, dryness, cam, to);
-        plantTrees(g, node, dryness, cam, to, palette);
+        ground(g, node, heavy, solid ?? view.theme, !!solid, cam, to);
+        if (!solid) plantTrees(g, node, heavy, cam, to, safe);
       }
-      if (t < 0.5) shown.push(node);
+      if (t < 0.5) { shown.push(node); standing.push([node, fade * (1 - 2 * t)]); }
     }
     if (t > 0) {
-      for (const c of node.children) visit(c, fade * t);
+      for (const c of node.children) visit(c, fade * t, solid);
       for (const c of node.children) lines.push([c, fade * t]);
     }
   };
-  visit(root, 1);
+  visit(root, 1, null);
+  g.setLineDash([]);
+  for (const [node, fade] of standing) { g.globalAlpha = fade; signs(g, node, cam, to); }
   lines.push([root, 1]);
   // hedges: thick around the large steps, thin further down
   lines.sort((a, b) => b[0].depth - a[0].depth);
@@ -198,7 +184,7 @@ export function drawLandscape(g, view) {
     const level = node.depth - focus.depth;
     trace(g, node.polygon, to);
     g.globalAlpha = fade;
-    g.strokeStyle = palette === 'safe' ? '#12303a' : '#1f3310';
+    g.strokeStyle = safe ? '#12303a' : '#1f3310';
     g.lineWidth = level <= 1 ? 4.5 : level === 2 ? 2.2 : 1.1;
     g.stroke();
   }
@@ -214,23 +200,29 @@ export function drawLandscape(g, view) {
     g.fill('evenodd');
     g.globalAlpha = 1;
   }
-  if (view.ring > 0) {
-    const [x, y] = to([0, 0]);
-    g.globalAlpha = view.ring;
-    g.strokeStyle = '#6d7762'; g.lineWidth = 1.5; g.setLineDash([5, 6]);
-    g.beginPath(); g.arc(x, y, cam.k, 0, 7); g.stroke();
-    g.setLineDash([]);
-    g.globalAlpha = 1;
-  }
-  if (view.hover && view.hover.polygon) {
-    trace(g, view.hover.polygon, to);
-    g.fillStyle = 'rgba(255,255,255,.16)'; g.fill();
-    g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke();
-    g.strokeStyle = '#1c2612'; g.lineWidth = 1.5; g.stroke();
-  }
-  if (view.label) labels(g, view, shown, to);
+  if (view.label) labels(g, view, standing, to);
   g.restore();
   return shown;
+}
+
+function frameOf(g, box) {
+  const c = Math.min(14, box.w / 4), r = box.x + box.w, b = box.y + box.h;
+  g.beginPath(); g.moveTo(box.x + c, box.y);
+  g.arcTo(r, box.y, r, b, c); g.arcTo(r, b, box.x, b, c); g.arcTo(box.x, b, box.x, box.y, c); g.arcTo(box.x, box.y, r, box.y, c);
+  g.closePath(); g.clip();
+}
+
+/** A bright edge around the field that is pointed at. */
+export function drawHover(g, node, cam, box) {
+  if (!node?.polygon) return;
+  g.save();
+  frameOf(g, box);
+  g.lineJoin = 'round';
+  trace(g, node.polygon, project(cam, box));
+  g.fillStyle = 'rgba(255,255,255,.14)'; g.fill();
+  g.strokeStyle = '#fff'; g.lineWidth = 4.5; g.stroke();
+  g.strokeStyle = '#1c2612'; g.lineWidth = 1.5; g.stroke();
+  g.restore();
 }
 
 const FONT = '"Work Sans Variable", "Work Sans", system-ui, sans-serif';
@@ -245,11 +237,13 @@ function wrap(g, text, width) {
   return lines;
 }
 
-function labels(g, view, shown, to) {
+function labels(g, view, standing, to) {
   const inFocus = (n) => { while (n && n.depth > view.focus.depth) n = n.parent; return n === view.focus; };
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-  for (const node of shown) {
-    if (!inFocus(node)) continue;
+  for (const [node, fade] of standing) {
+    // names change over halfway a flight, so two never stand on top of each other
+    if (fade <= 0.5 || !inFocus(node)) continue;
+    g.globalAlpha = 2 * fade - 1;
     const text = view.label(node), room = node.room * view.cam.k * 0.92;
     const [x, y] = to(node.middle);
     if (room < 13 || x < view.box.x || x > view.box.x + view.box.w || y < view.box.y || y > view.box.y + view.box.h) continue;
@@ -260,7 +254,7 @@ function labels(g, view, shown, to) {
       const only = !text.name || lines.length > 3 || Math.hypot(w / 2, h / 2) > room;
       if (only && size > 11.5) continue;
       if (only && room < 17) break;
-      g.strokeStyle = 'rgba(250,251,244,.62)'; g.fillStyle = '#131a0b'; g.lineWidth = size * 0.24;
+      g.strokeStyle = 'rgba(250,251,244,.74)'; g.fillStyle = '#131a0b'; g.lineWidth = size * 0.28;
       const rows = only ? [] : lines, top = y - (rows.length * step + size * 0.25) / 2;
       g.shadowBlur = 0;
       rows.forEach((l, i) => { g.strokeText(l, x, top + i * step); g.fillText(l, x, top + i * step); });
@@ -270,4 +264,5 @@ function labels(g, view, shown, to) {
       break;
     }
   }
+  g.globalAlpha = 1;
 }

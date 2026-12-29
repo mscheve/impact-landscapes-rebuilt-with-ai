@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { parseCSV, treeFromRows, foodTree, find } from '../js/tree.js';
+import { readTable, number, foodTree, mealTree, harmTree, toTable, find } from '../js/tree.js';
+import { IMPACTS, BASES } from '../js/data.js';
+import { sign } from '../js/terrain.js';
+import { standing, lighter, spread } from '../js/rank.js';
 import { plant, open } from '../js/layout.js';
 
 const dir = new URL('../data/2022/', import.meta.url);
 const files = readdirSync(dir);
-const load = (f) => treeFromRows(parseCSV(readFileSync(new URL(f, dir), 'utf8')));
+const load = (f) => readTable(readFileSync(new URL(f, dir), 'utf8'));
 const every = (n, f) => { f(n); n.children.forEach((c) => every(c, f)); };
 
 test('all 11 products of 2022 load, and the parts add up to the whole', () => {
@@ -83,7 +86,6 @@ test('a food can be cut by ingredient and by journey', () => {
 });
 
 test('every food in Agribalyse 3.2 gives a landscape for climate', () => {
-  const read = (f) => JSON.parse(readFileSync(new URL(`../data/foods/${f}.json`, import.meta.url)));
   const index = read('index'), rows = read('climate');
   assert.equal(index.foods.length, rows.length);
   index.foods.forEach(([, name, , , parts], i) => {
@@ -94,10 +96,77 @@ test('every food in Agribalyse 3.2 gives a landscape for climate', () => {
 });
 
 test('a broken file is refused with a reason', () => {
-  assert.throws(() => treeFromRows(parseCSV('a,b\n1,2')), /column called "id"/);
   const head = 'id,parent_id,Process,Amount\n';
-  assert.throws(() => treeFromRows(parseCSV(`${head}0,,A,x`)), /not a number/);
-  assert.throws(() => treeFromRows(parseCSV(`${head}0,,A,2\n1,9,B,1`)), /not in the file/);
-  assert.throws(() => treeFromRows(parseCSV(`${head}0,,A,2\n1,2,B,1\n2,1,C,1`)), /circle/);
-  assert.equal(treeFromRows(parseCSV('id;parent_id;Process;Amount\n0;;A;2,5\n1;0;B;1,5\n2;0;C;1')).value, 2.5);
+  assert.throws(() => readTable('a,b'), /no rows/);
+  assert.throws(() => readTable('a,b\nx,y'), /column with numbers/);
+  assert.throws(() => readTable('a,b\n1,2'), /column with names/);
+  assert.throws(() => readTable(`${head}0,,A,x`), /not a number/);
+  assert.throws(() => readTable(`${head}0,,A,2\n1,9,B,1`), /not in the file/);
+  assert.throws(() => readTable(`${head}0,,A,2\n1,2,B,1\n2,1,C,1`), /circle/);
+  assert.equal(readTable('id;parent_id;Process;Amount\n0;;A;2,5\n1;0;B;1,5\n2;0;C;1').value, 2.5);
+});
+
+test('numbers are read the Dutch, French and English way', () => {
+  assert.equal(number('1.234,50'), 1234.5);
+  assert.equal(number('1,234.50'), 1234.5);
+  assert.equal(number('1 234,5'), 1234.5);
+  assert.equal(number('€ 12'), 12);
+  assert.equal(number('2,5'), 2.5);
+  assert.equal(number('1,234'), 1234);
+  assert.equal(number('1.234', true), 1234);
+  assert.equal(number('0.125'), 0.125);
+});
+
+test('a plain spreadsheet with a column per level becomes a landscape', () => {
+  const root = readTable('Department\tKind\tAmount (kWh)\nOffice\tHeating\t1.200,5\nOffice\tLighting\t300\nVans\tDiesel\t2.000,0\nTotal\t\t3500,5', 'Us');
+  assert.equal(root.value, 3500.5);
+  assert.equal(root.unit, 'kWh');
+  assert.deepEqual(root.children.map((c) => [c.short, c.value]), [['Vans', 2000], ['Office', 1500.5]]);
+  assert.deepEqual(root.children[1].children.map((c) => c.short), ['Heating', 'Lighting']);
+});
+
+test('a saved table can be read again', () => {
+  const root = load('PizzaSalami300g_ClimateChange.csv'), again = readTable(toTable(root));
+  assert.deepEqual(again.children.map((c) => c.short), root.children.map((c) => c.short));
+  assert.ok(Math.abs(again.value - root.value) < 1e-5);
+});
+
+const read = (f) => JSON.parse(readFileSync(new URL(`../data/foods/${f}.json`, import.meta.url)));
+test('the kinds of harm side by side add up to the score Agribalyse gives', () => {
+  const index = read('index'), score = read('score'), all = IMPACTS.map((x) => [x, read(x.id)]);
+  assert.ok(Math.abs(IMPACTS.reduce((s, x) => s + x.share, 0) - 100) < 1e-9);
+  let close = 0;
+  index.foods.forEach(([, name, , , parts], i) => {
+    const tree = harmTree(name, all.map(([x, rows]) => [x, foodTree({ name, unit: x.unit, stages: rows[i][0], ingredients: parts.map((p) => index.ingredients[p]), amounts: rows[i][1], rest: rows[i][2] }, 'journey')]));
+    if (Math.abs(tree.value / 1000 / score[i][0].reduce((s, v) => s + v, 0) - 1) < 0.02) close++;
+  });
+  console.log(`  harm: ${close} of ${index.foods.length} foods within 2% of the published score`);
+  assert.ok(close > index.foods.length * 0.97);
+});
+
+test('a meal is the sum of what is on the plate', () => {
+  const food = (v) => foodTree({ name: `Food ${v}`, unit: 'kg CO₂e', stages: [v, 0, 0, 0, 0, 0], ingredients: [], amounts: [], rest: 0 }, 'journey');
+  const root = mealTree('Dinner', 'kg CO₂e', [food(1), food(3)]);
+  assert.equal(root.value, 4);
+  assert.deepEqual(root.children.map((c) => c.short), ['Food 3', 'Food 1']);
+});
+
+test('what stands on a field fits the step', () => {
+  const kind = (short, name = short) => sign({ short, name });
+  for (const [name, expected] of [['Clear-cutting, primary forest', 'cleared'], ['Milk powder', 'animal'], ['Peanut butter', null], ['Coconut milk', 'orchard'], ['Soy drink', null], ['Delivery vans', 'transport'], ['Chicken liver', 'animal'],
+    ['Electricity', 'energy'], ['Heat production', 'energy'], ['Cocoa beans processing', 'factory'], ['Cocoa beans', 'orchard'], ['Urea', 'chemistry'], ['Packaging', 'packaging'], ['Wheat', null], ['Tuna', 'fish'], ['Eggplant', null]])
+    assert.equal(kind(name), expected, name);
+});
+
+test('lighter choices weigh at least a fifth less and look like the food', () => {
+  const index = read('index'), list = index.foods.map(([code, name, , , , kind, , protein, energy]) => ({ code, name, kind, protein, energy }));
+  const all = read('climate').map(([s]) => s.reduce((a, b) => a + Math.max(0, b), 0)), at = (code) => list.findIndex((f) => f.code === code);
+  const lasagna = lighter(list, index.kinds, all, at('25081'));
+  assert.ok(lasagna[0].food.name.startsWith('Lasagna'));
+  for (const code of ['25081', '6254', '19041', '12120']) for (const x of lighter(list, index.kinds, all, at(code))) assert.ok(x.less >= 0.2, x.food.name);
+  assert.ok(lighter(list, index.kinds, all, at('19041')).some((x) => /drink/.test(x.food.name)));
+  assert.ok(standing(all, at('6254')).less > 0.9);
+  assert.equal(spread(all).bins.reduce((a, b) => a + b), all.filter((v) => v > 0).length);
+  assert.equal(BASES.protein.gives({ protein: 20 }), 0.5);
+  assert.equal(BASES.protein.gives({ protein: null }), null);
 });

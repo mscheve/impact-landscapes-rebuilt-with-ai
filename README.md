@@ -6,7 +6,7 @@ See from the air what your food does to the planet. Every product is a landscape
 
 ![The 2022 version and the 2026 version next to each other, both showing the same three pizzas](pics/2022-and-2026-laptop.jpg)
 
-In 2022 Martijn Scheve built [Impact Landscapes](https://mscheve.github.io/ImpactLandscapes/) as the graduation project for his master's at the Jheronimus Academy of Data Science. It was on the longlist of the [Information is Beautiful Awards 2022](https://www.informationisbeautifulawards.com/showcase/5212-impact-landscapes). At the end of 2026 he had Claude, the AI model made by Anthropic, build it again from the ground up. The idea is his and has not changed: a Voronoi treemap drawn as a landscape. The [original](https://github.com/mscheve/impactlandscapes) is left exactly as it was, so you can compare the two.
+In 2022 Martijn Scheve built [Impact Landscapes](https://mscheve.github.io/ImpactLandscapes/) as the graduation project for his master's at the Jheronimus Academy of Data Science. At the end of 2026 he had Claude, the AI model made by Anthropic, build it again from the ground up. The idea is his and has not changed: a Voronoi treemap drawn as a landscape. The [original](https://github.com/mscheve/impactlandscapes) is left exactly as it was, so you can compare the two.
 
 ## What is different
 
@@ -34,7 +34,7 @@ The two sets come from different versions of the database and are counted differ
 
 Some choices that affect what you see:
 
-- The size of a field follows its share of the impact. Over the 3,004 fields that were measured, the average error is 0.07 percentage points and the largest 0.3.
+- The size of a field follows its share of the impact. Over the 3,004 fields that were measured, the average error is 0.07 percentage points and the largest 0.4.
 - Steps with a negative amount, such as CO₂ that is taken up, cannot be drawn as a field and are left out.
 - Where the parts of a step do not add up to the whole, the rest is shown as "Smaller steps".
 - A chain of steps that all have the same size is drawn as one field.

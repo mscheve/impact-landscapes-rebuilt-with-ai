@@ -1,96 +1,107 @@
-import { find, path } from './tree.js';
+import { find, path, toTable } from './tree.js';
 import { plant, open } from './layout.js';
-import { drawLandscape, project, unproject } from './draw.js';
-import { colour, drought } from './colour.js';
-import { SETS, IMPACTS, classic, food, foods, own, explain, load } from './data.js';
+import { drawLandscape, drawHover, project, unproject } from './draw.js';
+import { colour, weight, THEMES } from './colour.js';
+import { sign, SIGNS, draw, texture } from './terrain.js';
+import { SETS, IMPACTS, BASES, classic, food, meal, foods, totals, own, explain, impactOf } from './data.js';
 import { polygonContains } from '../vendor/voronoi.js';
+import { $, el, calm, narrow, say, store } from './page.js';
+import { amount, percent, lower, capital, brief, drive, living } from './words.js';
+import { bars, MOST, POPULAR, dinner, readMeals, writeMeals } from './choose.js';
+import { standing, lighter, spread } from './rank.js';
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => {
-  const { data, ...rest } = props, n = document.createElement(tag);
-  for (const [k, v] of Object.entries(rest)) k in n && k !== 'role' ? (n[k] = v) : n.setAttribute(k, v);
-  Object.assign(n.dataset, data);
-  n.append(...kids.filter((k) => k != null));
-  return n;
-};
-const calm = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 820px)');
-const LETTERS = 'ABC', MOST = 3, POPULAR = ['25081', '25131'];
-
-const state = { set: 'chocolate', items: [], at: '', detail: 1, impact: 'climate', cut: 'ingredients', relative: false, safe: false };
-let lands = [];   // the landscapes in view: { root, focus, missing, cam, from, to, reveal, haze }
+const LETTERS = 'ABC';
+const state = { set: 'chocolate', items: [], meals: dinner(), at: '', detail: 1, impact: 'climate', cut: 'ingredients', per: 'kilo', relative: false, safe: false };
+let lands = [];   // the landscapes in view: { id, root, focus, missing, cam, box, reveal, haze }
 let active = 0, hover = null, flight = null, ownFiles = [], turn = 0;
-const palette = () => (state.safe ? 'safe' : 'land');
+const measured = () => state.set === 'foods' || state.set === 'meal'; // the sets that know more than climate
+const impact = () => impactOf(measured() ? state.impact : 'climate');
+const sideBySide = () => measured() && state.impact === 'all';
 const heaviest = () => Math.max(...lands.map((l) => l.root.value));
 const reference = () => (state.relative ? Math.max(...lands.map((l) => l.focus.value)) : heaviest());
-
-/* ---------- numbers in words ---------- */
-const small = (v) => {
-  const e = Math.floor(Math.log10(v)), up = String(Math.abs(e)).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
-  return `${(v / 10 ** e).toFixed(2)} × 10${e < 0 ? '⁻' : ''}${up}`;
-};
-// grams as soon as the largest figure beside it stays under a kilo, so that figures in one list share a unit
-function amount(v, unit, largest = v) {
-  if (unit === 'kg CO₂e' && largest < 1) return `${v * 1000 < 1 ? (v * 1000).toFixed(1) : Math.round(v * 1000)} g CO₂e`;
-  if (v < largest && largest >= 1 && largest < 1000) return `${v < 0.005 ? '<0.01' : v.toFixed(Math.max(0, 2 - Math.floor(Math.log10(largest))))} ${unit}`.trim();
-  const n = v === 0 ? '0' : v < 0.001 ? small(v) : v >= 100 ? Math.round(v).toLocaleString('en') : v.toPrecision(3);
-  return `${n} ${unit}`.trim();
-}
-const percent = (f) => (f >= 0.995 && f < 1 ? '99%' : f < 0.01 ? (f < 0.001 ? '<0.1%' : `${(f * 100).toFixed(1)}%`) : `${Math.round(f * 100)}%`);
-const lower = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+const themeOf = (n) => { while (n && !n.theme) n = n.parent; return n?.theme; };
+const shade = (n) => (themeOf(n) && !state.safe ? THEMES[themeOf(n)].solid : colour(themeOf(n) ? 0.6 : weight(n.value / reference()), themeOf(n) ?? impact().theme, state.safe));
+const unitOf = (root) => root.unit;
+// Side by side, everything is counted in points. Below a kind of harm there is also the amount in its own unit.
+const figure = (n, root, largest) => (n.real ? amount(n.real[0], n.real[1], largest?.real?.[0]) : amount(n.value, unitOf(root), largest?.value));
+const most = (nodes) => nodes.filter(Boolean).reduce((a, b) => (b.value > a.value ? b : a));
+const per = () => (state.set === 'foods' ? ` ${BASES[state.per].words}` : '');
+const labelOf = (n) => (measured() ? brief(n.short) : n.short);
+const nameOf = (l) => (measured() ? brief(l.root.short, 44) : l.root.short);
 
 /* ---------- choosing and loading ---------- */
-async function show({ keep = false, push = true } = {}) {
-  const mine = ++turn;
-  let roots;
+async function show({ keep = false, push = true, wrong } = {}) {
+  const mine = ++turn, slow = setTimeout(() => mine === turn && document.body.classList.add('busy'), 180);
+  let made;
   try {
-    if (state.set === 'foods') roots = await Promise.all(state.items.map((c) => food(c, state.impact, state.cut)));
-    else if (state.set === 'own') roots = ownFiles.map((f) => f.root);
-    else roots = await Promise.all(state.items.map((i) => classic(SETS[state.set].items.find((x) => x.id === i))));
+    if (state.set === 'foods') {
+      const index = await foods();
+      state.items = state.items.filter((c) => index.at.has(c));
+      if (state.items.some((c) => BASES[state.per].gives(index.list[index.at.get(c)]) === null)) {
+        const f = state.items.map((c) => index.list[index.at.get(c)]).find((x) => BASES[state.per].gives(x) === null);
+        say(`${brief(f.name)}: too little ${state.per} to count by, or not known. Back to per kilo.`);
+        state.per = 'kilo';
+      }
+      made = await Promise.all(state.items.map(async (c) => [c, await food(c, state.impact, state.cut, state.per)]));
+    } else if (state.set === 'meal') {
+      const index = await foods();
+      for (const m of state.meals) m.parts = m.parts.filter(([c]) => index.at.has(c));
+      made = (await Promise.all(state.meals.map(async (m, i) => [`meal ${i}`, m.parts.length ? await meal(m, state.impact) : null])));
+    } else if (state.set === 'own') made = ownFiles.map((f) => [f.name, f.root]);
+    else made = await Promise.all(state.items.map(async (i) => [i, await classic(SETS[state.set].items.find((x) => x.id === i))]));
   } catch (e) {
-    if (mine === turn) $('story').textContent = `This landscape could not be loaded. ${navigator.onLine ? e.message : 'You seem to be offline.'}`;
+    if (mine === turn) { document.body.classList.remove('busy'); $('story').textContent = navigator.onLine === false ? 'You seem to be offline. Try again when you have a connection.' : `This landscape could not be loaded. ${e.message}`; }
     return;
-  }
+  } finally { clearTimeout(slow); }
   if (mine !== turn) return;
-  const max = Math.max(...roots.map((r) => r.value));
-  lands = roots.map((root) => {
+  document.body.classList.remove('busy');
+  const roots = made.map(([, r]) => r).filter((r) => r?.value > 0), max = Math.max(...roots.map((r) => r.value));
+  const before = new Map(lands.map((l) => [l.id, l])), first = !lands.length;
+  lands = made.map(([id, root], i) => (root?.value > 0 ? { id, i, root } : null)).filter(Boolean).map(({ id, i, root }) => {
     plant(root, Math.sqrt(root.value / max));
-    return { root, focus: root, missing: false, reveal: new Map(), haze: [], cam: null };
+    const old = before.get(id), l = { id, i, root, focus: root, missing: false, reveal: new Map(), haze: [], cam: null, box: null };
+    if (old?.cam && old.box && !old.focus.depth) { l.cam = { x: 0, y: 0, k: (old.cam.k * old.root.box[2]) / root.box[2] }; l.box = old.box; }
+    else if (first || !before.size || !old) l.fresh = true;
+    return l;
   });
-  active = Math.min(active, Math.max(0, lands.length - 1));
+  if (state.set !== 'meal') active = Math.max(0, Math.min(active, lands.length - 1));
   if (!keep) state.at = '';
   hover = null;
-  controls();
-  heads();
-  size();
-  goTo(state.at, { fly: false, push });
   document.body.classList.toggle('empty', !lands.length);
+  controls(wrong);
+  heads();
+  ramp();
+  size();
+  goTo(state.at, { fly: !state.at, push, travel: false });
 }
+/** The landscape that is being read. While editing meals an empty one has no landscape. */
+const current = () => (state.set === 'meal' ? lands.find((l) => l.i === active) ?? lands[0] : lands[active]);
 
 /* ---------- flying ---------- */
 const boxes = () => {
   const { clientWidth: w, clientHeight: h } = $('stage'), gap = 10;
-  if (narrow.matches) return lands.map((_, i) => (i === active ? { x: 0, y: 0, w, h } : null));
+  if (narrow.matches) return lands.map((l) => (l === current() ? { x: 0, y: 0, w, h } : null));
   const each = (w - gap * (lands.length - 1)) / Math.max(1, lands.length);
   return lands.map((_, i) => ({ x: i * (each + gap), y: 0, w: each, h }));
 };
 const fit = (node, box) => {
-  const [x0, y0, x1, y1] = node.depth ? node.box : [-1, -1, 1, 1], pad = node.depth ? 0.84 : 0.88;
+  const [x0, y0, x1, y1] = node.depth ? node.box : [-1, -1, 1, 1], pad = node.depth ? 0.84 : 0.9;
   return Math.min((box.w * pad) / (x1 - x0), (box.h * pad - (node.depth ? 0 : 14)) / (y1 - y0));
 };
-function targets() {
-  const all = boxes(), some = all.find(Boolean);
-  const together = Math.min(...lands.map((l) => (l.missing ? Infinity : fit(l.focus, all[lands.indexOf(l)] ?? some))));
+function targets(all = boxes()) {
+  const some = all.find(Boolean);
+  const together = Math.min(...lands.map((l, i) => (l.missing ? Infinity : fit(l.focus, all[i] ?? some))));
   return lands.map((l, i) => {
     const [x0, y0, x1, y1] = l.focus.box;
     return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: l.missing ? fit(l.focus, all[i] ?? some) : together };
   });
 }
 // The smooth path of Van Wijk and Nuij: out a little, across, and in again.
-function route(a, b) {
-  const w0 = 1 / a.k, w1 = 1 / b.k, dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, rho = 1.3, r2 = rho * rho;
+function route(a, b, view) {
+  const w0 = view / a.k, w1 = view / b.k, dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy, rho = 1.3, r2 = rho * rho;
   if (d2 < 1e-14) {
     const S = Math.log(w1 / w0) / rho;
-    return { length: Math.abs(S), at: (t) => ({ x: a.x + t * dx, y: a.y + t * dy, k: 1 / (w0 * Math.exp(rho * t * S)) }) };
+    return { length: Math.abs(S), at: (t) => ({ x: a.x + t * dx, y: a.y + t * dy, k: view / (w0 * Math.exp(rho * t * S)) }) };
   }
   const d1 = Math.sqrt(d2), b0 = (w1 * w1 - w0 * w0 + r2 * r2 * d2) / (2 * w0 * r2 * d1), b1 = (w1 * w1 - w0 * w0 - r2 * r2 * d2) / (2 * w1 * r2 * d1);
   const r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0), r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1), S = (r1 - r0) / rho;
@@ -98,17 +109,19 @@ function route(a, b) {
     length: Math.abs(S),
     at: (t) => {
       const s = t * S, c = Math.cosh(r0), u = (w0 / (r2 * d1)) * (c * Math.tanh(rho * s + r0) - Math.sinh(r0));
-      return { x: a.x + u * dx, y: a.y + u * dy, k: Math.cosh(rho * s + r0) / (w0 * c) };
+      return { x: a.x + u * dx, y: a.y + u * dy, k: (view * Math.cosh(rho * s + r0)) / (w0 * c) };
     },
   };
 }
 const within = (n, top) => { while (n && n.depth > top.depth) n = n.parent; return n === top; };
 const isOpen = (n, focus) => within(focus, n) || (within(n, focus) && n.depth < focus.depth + state.detail);
 
-function goTo(key, { fly = true, push = true } = {}) {
-  if (!lands.length) { paint(); panel(); return; }
-  state.at = key;
+/** fly: move there instead of being there. travel: the person went somewhere, so the back button should lead back. */
+function goTo(key, { fly = true, push = true, travel = true } = {}) {
+  if (!lands.length) { cancelAnimationFrame(flight); flight = null; state.at = ''; paint(); panel(); legend(); remember(push && travel); return; }
   const before = lands.map((l) => l.focus);
+  if (!lands.some((l) => { const n = find(l.root, key); return n && (n.children.length || !n.depth); })) key = nearest(key);
+  state.at = key;
   for (const l of lands) {
     let k = key, node = find(l.root, k);
     while (!node || (!node.children.length && node.depth)) { k = k.slice(0, k.lastIndexOf('/')); node = find(l.root, k); }
@@ -118,327 +131,339 @@ function goTo(key, { fly = true, push = true } = {}) {
     path(node).forEach(open);
     openAll(node);
   }
-  const deepest = Math.max(...lands.map((l) => l.focus.depth));
-  if (lands[active].missing) active = lands.findIndex((l) => l.focus.depth === deepest);
-  const to = targets();
+  if (current().missing && state.set !== 'meal') active = lands.findIndex((l) => !l.missing);
+  const goals = boxes(), to = targets(goals), jump = !fly || calm.matches;
   let start = null;
-  const jump = !fly || calm.matches;
-  const routes = lands.map((l, i) => route(l.cam ?? to[i], to[i]));
   lands.forEach((l, i) => {
+    if (l.fresh) { l.cam = { ...to[i], k: to[i].k * 0.72 }; l.box = goals[i]; l.fresh = false; }
+    l.cam ??= to[i];
+    l.goal = goals[i];
+    l.start = narrow.matches ? goals[i] : l.box ?? goals[i];
+    l.way = route(l.cam, to[i], Math.min(goals.find(Boolean).w, goals.find(Boolean).h));
     const fades = new Map(), collect = (n) => {
       if (!n.open) return;
-      const now = l.reveal.get(n) ?? 0, goal = isOpen(n, l.focus) ? 1 : 0;
+      const now = l.reveal.get(n) ?? (n.depth ? 0 : 1), goal = isOpen(n, l.focus) ? 1 : 0;
       if (now || goal) fades.set(n, [now, goal]);
       n.children.forEach(collect);
     };
     collect(l.root);
     l.fades = fades;
     l.hazes = [...new Set([before[i], l.focus])].filter((n) => n.depth).map((n) => [n, l.haze.find((h) => h[0] === n)?.[1] ?? 0, n === l.focus ? 1 : 0]);
-    l.ring0 = l.ring ?? 0;
-    l.k0 = l.cam?.k ?? to[i].k;
+    l.k0 = l.cam.k;
   });
-  const time = jump ? 0 : Math.min(1500, 420 + 330 * Math.max(...routes.map((r) => r.length)));
+  const moves = lands.some((l) => l.start && l.goal && Math.abs(l.start.x - l.goal.x) + Math.abs(l.start.w - l.goal.w) > 2);
+  const time = jump ? 0 : Math.min(1500, (moves ? 520 : 420) + 560 * Math.max(...lands.map((l) => l.way.length)));
   hover = null;
   tip();
   const step = (now) => {
     start ??= now;
-    const t = time ? Math.min(1, (now - start) / time) : 1, e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+    const t = time ? Math.min(1, (now - start) / time) : 1, e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, mix = (a, b) => a + (b - a) * e;
     lands.forEach((l, i) => {
-      l.cam = t === 1 ? to[i] : routes[i].at(e);
-      l.reveal = new Map([...l.fades].map(([n, [a, b]]) => [n, a + (b - a) * e]));
-      l.haze = l.hazes.map(([n, a, b]) => [n, a + (b - a) * e]);
+      l.cam = t === 1 ? to[i] : l.way.at(e);
+      l.box = l.goal && l.start ? { x: mix(l.start.x, l.goal.x), y: 0, w: mix(l.start.w, l.goal.w), h: l.goal.h } : l.goal;
+      l.reveal = new Map([...l.fades].map(([n, [a, b]]) => [n, mix(a, b)]));
+      l.haze = l.hazes.map(([n, a, b]) => [n, mix(a, b)]);
       l.weave = t === 1 ? null : [[l.k0, 1 - e], [to[i].k, e]];
-      l.ring = l.ring0 + ((l.focus.depth || lands.length < 2 || l.root.value >= heaviest() ? 0 : 1) - l.ring0) * e;
     });
-    paint();
     flight = t < 1 ? requestAnimationFrame(step) : null;
+    frame(true);
+    if (!flight) legend();
   };
   cancelAnimationFrame(flight);
   jump ? step(0) : (flight = requestAnimationFrame(step));
-  remember(push && fly);
+  remember(push && travel);
   heads(); panel(); layerButtons();
 }
+const nearest = (key) => { while (key) { key = key.slice(0, key.lastIndexOf('/')); if (lands.some((l) => find(l.root, key)?.children.length)) return key; } return ''; };
 
 /* ---------- painting ---------- */
-const canvas = $('land'), g = canvas.getContext('2d');
-let waiting = false;
-const paint = () => { if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; frame(); }); } };
+const canvas = $('land'), g = canvas.getContext('2d'), still = document.createElement('canvas');
+let waiting = false, fresh = false;
+/** Redraws on the next frame. Without `all` only what is pointed at has changed, and the landscape itself is kept. */
+const paint = (all = true) => { fresh ||= all; if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; const f = fresh; fresh = false; if (!flight) frame(f); }); } };
 function size() {
   const { clientWidth: w, clientHeight: h } = $('stage'), d = Math.min(2, devicePixelRatio || 1);
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
   g.density = d;
 }
-const viewOf = (l, box) => ({
-  root: l.root, focus: l.focus, cam: l.cam, box, palette: palette(), reference: reference(), haze: l.haze, ring: l.ring, weave: l.weave,
+const viewOf = (l, box = l.box) => ({
+  root: l.root, focus: l.focus, cam: l.cam, box, safe: state.safe, theme: impact().theme, reference: reference(), haze: l.haze, weave: l.weave,
   reveal: (n) => l.reveal.get(n) ?? 0,
-  hover: hover && (hover.land === l || hover.shared) ? (hover.land === l ? hover.node : find(l.root, hover.node.key)) : null,
-  label: (n) => ({ name: n.short, share: percent(n.value / l.focus.value) }),
+  label: (n) => ({ name: labelOf(n), share: percent(n.value / l.focus.value) }),
 });
-function frame() {
+function frame(all) {
   const d = g.density ?? 1;
-  g.setTransform(d, 0, 0, d, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, canvas.width, canvas.height);
-  boxes().forEach((box, i) => { if (box && lands[i].cam) lands[i].shown = drawLandscape(g, viewOf(lands[i], box)); });
-}
-function ramp() {
-  const c = $('ramp').getContext('2d');
-  for (let x = 0; x < 640; x++) { c.fillStyle = colour(x / 639, palette()); c.fillRect(x, 0, 1, 36); }
+  if (all || still.width !== canvas.width || still.height !== canvas.height) {
+    g.setTransform(d, 0, 0, d, 0, 0);
+    for (const l of lands) if (l.box && l.cam) l.shown = drawLandscape(g, viewOf(l));
+    if (!flight) { still.width = canvas.width; still.height = canvas.height; still.getContext('2d').drawImage(canvas, 0, 0); }
+  } else g.drawImage(still, 0, 0);
+  if (hover && !flight) { g.setTransform(d, 0, 0, d, 0, 0); for (const l of lands) if (l.box && l.cam) drawHover(g, l === hover.land ? hover.node : find(l.root, hover.node.key), l.cam, l.box); }
 }
 
 /* ---------- pointing ---------- */
 function under(ev) {
-  const r = canvas.getBoundingClientRect(), p = [ev.clientX - r.left, ev.clientY - r.top], all = boxes();
-  const i = all.findIndex((b) => b && p[0] >= b.x && p[0] <= b.x + b.w && p[1] >= b.y && p[1] <= b.y + b.h);
-  if (i < 0 || !lands[i]?.shown) return null;
-  const q = unproject(lands[i].cam, all[i], p);
-  const node = lands[i].shown.find((n) => polygonContains(n.polygon, q));
-  return node ? { land: lands[i], index: i, node, inside: within(node, lands[i].focus) && node !== lands[i].focus, p } : null;
+  const r = canvas.getBoundingClientRect(), p = [ev.clientX - r.left, ev.clientY - r.top];
+  const l = lands.find(({ box: b }) => b && p[0] >= b.x && p[0] <= b.x + b.w && p[1] >= b.y && p[1] <= b.y + b.h);
+  if (!l?.shown) return null;
+  const q = unproject(l.cam, l.box, p), node = l.shown.find((n) => polygonContains(n.polygon, q));
+  if (node) return { land: l, node, inside: within(node, l.focus) && node !== l.focus, p };
+  return !l.focus.depth && l.root.box[2] < 0.995 && Math.hypot(...q) < 1 ? { land: l, forest: true, p } : null;
 }
 function tip(hit) {
   const t = $('tip');
   t.hidden = !hit || !hit.p;
   if (t.hidden) return;
-  const { node, land, p } = hit, w = $('stage').clientWidth, h = $('stage').clientHeight, words = explain(node);
-  t.replaceChildren(
-    el('strong', {}, node.short),
-    `${amount(node.value, land.root.unit)}, ${percent(node.value / land.root.value)} of the whole product`,
-    ...(words ? [el('span', {}, words)] : []),
-    ...(node.place ? [el('span', {}, `Place: ${node.place}`)] : []),
-    ...(!words && node.name.length > node.short.length + 6 && !node.kind ? [el('span', {}, `In the data: ${node.name}`)] : []),
-    el('span', {}, !hit.inside ? 'Click to fly back' : node.children.length ? `Click to see the ${node.children.length} steps inside` : 'This is as deep as it goes'),
-  );
+  const { node, land, p } = hit, w = $('stage').clientWidth, h = $('stage').clientHeight, line = (...x) => el('span', {}, ...x);
+  if (hit.forest) {
+    const top = most(lands.map((l) => l.root)), less = top.value - land.root.value;
+    t.replaceChildren(el('strong', {}, 'Forest'), `${amount(less, unitOf(land.root), top.value)} less than ${brief(top.short, 40)}`, line('That is what this one saves.'));
+  } else {
+    const words = explain(node), others = lands.length > 1 ? lands.map((l) => find(l.root, node.key)) : [], shown = others.filter(Boolean).length > 1;
+    t.replaceChildren(el('strong', {}, node.short),
+      ...(shown ? others.map((n, i) => n && el('span', { className: 'versus' }, el('b', {}, LETTERS[lands[i].i ?? i]), figure(n, lands[i].root, most(others)))).filter(Boolean) : [figure(node, land.root)]),
+      line(`${percent(node.value / land.root.value)} of ${lands.length > 1 ? 'this product' : 'the whole'}`),
+      ...(words ? [line(words)] : []), ...(node.place ? [line(`Place: ${node.place}`)] : []),
+      ...(!words && node.name.length > node.short.length + 6 && !node.kind ? [line(`In the data: ${node.name}`)] : []),
+      el('span', { className: 'do' }, !hit.inside ? 'Click to fly back' : node.children.length ? `Click to see the ${node.children.length} parts inside` : 'This is as deep as it goes'));
+  }
   t.style.left = `${Math.max(4, Math.min(w - t.offsetWidth - 4, p[0] + 16))}px`;
   t.style.top = `${p[1] + 22 + t.offsetHeight > h ? Math.max(4, p[1] - t.offsetHeight - 14) : p[1] + 22}px`;
 }
 canvas.addEventListener('pointermove', (ev) => {
   if (ev.pointerType === 'touch' || flight) return;
-  const hit = under(ev);
-  canvas.style.cursor = hit && (!hit.inside || hit.node.children.length) ? 'pointer' : 'default';
-  if (hit?.node !== hover?.node) {
-    hover = hit?.inside ? hit : null;
-    paint();
-    lit(hit?.inside ? hit.node : null);
-  }
+  const hit = under(ev), node = hit?.inside ? hit.node : null;
+  canvas.style.cursor = hit?.node && (!hit.inside || hit.node.children.length) ? 'pointer' : 'default';
+  if (node !== (hover?.node ?? null)) { hover = node ? hit : null; paint(false); lit(node); }
   tip(hit);
 });
-canvas.addEventListener('pointerleave', () => { hover = null; tip(); lit(); paint(); });
+canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; paint(false); } tip(); lit(); });
 canvas.addEventListener('click', (ev) => {
   const hit = under(ev), l = hit?.land;
-  if (!hit) return up();
-  active = hit.index;
+  if (!hit || hit.forest) { if (hit?.forest) return tip(hit); return up(); }
+  if (state.set !== 'meal') active = lands.indexOf(l); else if (l.i !== active) { active = l.i; controls(); }
   if (!hit.inside) return up();
   let node = hit.node;
   while (node.depth > l.focus.depth + 1) node = node.parent;
   if (node.children.length) goTo(node.key);
-  else { hover = hit; tip(hit); paint(); panel(node.key); }
+  else { hover = hit; tip(hit); paint(false); heads(); panel(node.key); }
 });
 const up = () => { if (state.at) goTo(state.at.slice(0, state.at.lastIndexOf('/'))); };
 addEventListener('keydown', (ev) => {
-  if (ev.key !== 'Escape' || ev.defaultPrevented) return;
+  if (ev.key !== 'Escape' || ev.defaultPrevented || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return;
   if (!$('caption').hidden) endTour(); else up();
 });
 
 /* ---------- the words around it ---------- */
 function heads() {
-  const max = Math.max(...lands.map((l) => (l.missing ? 0 : l.focus.value)));
+  const shown = lands.filter((l) => !l.missing), top = shown.length ? most(shown.map((l) => l.focus)) : null, many = lands.length > 1;
   $('heads').replaceChildren(...lands.map((l, i) => {
-    const less = 1 - l.focus.value / max, many = lands.length > 1;
-    const step = state.at && !l.missing ? l.focus.short : null;
-    const line = l.missing ? [`No “${lands[active].focus.short}” in this one`]
-      : [step ? `${step}: ` : null, el('b', {}, amount(l.focus.value, l.root.unit, max)), many && max ? (less < 0.005 ? (many ? ', the most' : '') : `, ${percent(less)} less`) : null];
-    const off = state.set === 'foods' && !narrow.matches ? el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${l.root.short}`, onclick: () => { toggle(state.items[i]); $('seek').focus(); } }, '×') : null;
-    const inner = [el('h2', {}, many ? el('span', { className: 'tag' }, LETTERS[i]) : null, l.root.short, off), el('p', {}, ...line)];
+    const less = top ? 1 - l.focus.value / top.value : 0, step = state.at && !l.missing ? labelOf(l.focus) : null;
+    const line = l.missing ? [`No “${brief(current().focus.short)}” here`]
+      : [step ? `${step}: ` : null, el('b', {}, figure(l.focus, l.root, top)), many ? (less < 0.005 ? (shown.length > 1 ? ', the most' : '') : `, ${percent(less)} less`) : null];
+    const off = state.set === 'foods' && !narrow.matches ? el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${l.root.short}`, onclick: () => { toggle(l.id); $('seek')?.focus(); } }, '×') : null;
+    const inner = [el('h2', { title: l.root.short }, many ? el('span', { className: 'tag' }, LETTERS[l.i]) : null, nameOf(l), off), el('p', {}, ...line)];
     if (!narrow.matches || !many) return el('div', {}, ...inner);
-    const b = el('button', { type: 'button', 'aria-pressed': String(i === active), onclick: () => { active = i; heads(); goTo(state.at, { fly: false }); } }, ...inner);
-    return b;
+    // on a phone one landscape is in view, so the others get a small one of their own, at the same scale
+    const c = el('canvas', { width: 120, height: 120, 'aria-hidden': 'true' }), x = c.getContext('2d');
+    x.scale(2, 2);
+    if (l.root.open) drawLandscape(x, { ...viewOf(l, { x: 0, y: 0, w: 60, h: 60 }), focus: l.root, cam: { x: 0, y: 0, k: 27 }, label: null, haze: [], weave: null, reveal: (n) => (n === l.root ? 1 : 0) });
+    return el('button', { type: 'button', 'aria-pressed': String(l === current()), onclick: () => { active = state.set === 'meal' ? l.i : i; if (state.set === 'meal') controls(); goTo(state.at, { fly: false, travel: false }); } }, c, el('span', {}, ...inner));
   }));
 }
 
+const listOf = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+// the same step can occur more than once, and then the sum is what counts
+const sums = (n) => { const m = new Map(); for (const c of n.children) m.set(c.base, [...(m.get(c.base) ?? []), c]); return new Map([...m].map(([k, v]) => [k, { nodes: v, value: v.reduce((s, c) => s + c.value, 0) }])); };
+
+function gap() { // what makes the difference between the heaviest and the lightest in view
+  const shown = lands.filter((l) => !l.missing).sort((a, b) => b.focus.value - a.focus.value);
+  if (shown.length < 2) return '';
+  const [a, b] = [shown[0], shown.at(-1)], total = a.focus.value - b.focus.value;
+  if (total < a.focus.value * 0.03) return `${listOf(shown.map((l) => LETTERS[l.i]))} weigh about the same.`;
+  const low = sums(b.focus), [name, d] = [...sums(a.focus)].map(([k, v]) => [k, v.value - (low.get(k)?.value ?? 0)]).sort((x, y) => y[1] - x[1])[0];
+  return `${LETTERS[b.i]} weighs ${percent(total / a.focus.value)} less than ${LETTERS[a.i]}. ${d / total > 0.95 ? 'The difference is' : d / total > 0.5 ? 'Most of the difference is' : 'The largest difference is'} ${lower(brief(name, 40))}.`;
+}
+
 function panel(openKey) {
-  const l = lands[active];
-  const none = !l;
-  $('follow').hidden = none;
+  const l = current(), none = !l || (state.set === 'meal' && l.i !== active);
+  $('follow').hidden = $('takeaway').hidden = none;
+  extras(none ? null : l);
   if (none) {
-    $('trail').replaceChildren(); $('rows').replaceChildren(); $('about').textContent = '';
-    $('story').textContent = state.set === 'own' ? 'Your landscape appears here as soon as you add a file. The file stays on your own computer.' : 'Search for a food to see its landscape.';
+    $('trail').replaceChildren(); $('rows').replaceChildren(); $('about').textContent = ''; $('gap').textContent = ''; $('drive').textContent = '';
+    $('story').textContent = state.set === 'own' ? 'Your landscape appears here as soon as you add a table. It stays on your own computer.'
+      : state.set === 'meal' ? 'Add what is on your plate and the landscape grows as you go.' : 'Search for a food, or pick one of the popular comparisons in the search box.';
     return;
   }
-  const f = l.focus, unit = l.root.unit, trail = path(f);
-  $('trail').replaceChildren(...(trail.length > 1 ? trail : []).map((n) => (n === f ? el('span', { 'aria-current': 'location' }, n.short) : el('button', { type: 'button', onclick: () => goTo(n.key) }, n.short))));
-  const big = f.children[0];
-  const thing = lands.length > 1 ? `${l.root.short}` : SETS[state.set]?.thing ?? l.root.short;
-  // the same step can occur more than once, and then the sum is what counts
-  const sums = new Map();
-  for (const c of f.children) sums.set(c.base, [...(sums.get(c.base) ?? []), c]);
-  const [first, same] = [...sums].map(([k, v]) => [k, v, v.reduce((s, c) => s + c.value, 0)]).sort((a, b) => b[2] - a[2])[0];
-  const share = same.reduce((s, c) => s + c.value, 0) / f.value;
-  const lead = f.depth
-    ? `${f.short}: ${percent(f.value / l.root.value)} of the whole product. `
-    : `${thing[0].toUpperCase()}${thing.slice(1)}: ${amount(f.value, unit)}${state.set === 'foods' ? ' per kilo' : ''}. `;
-  const steps = same.length > 1 ? `, in ${same.length} separate steps` : '';
-  $('story').textContent = lead + (f.children.length === 1 ? `All of it is ${lower(first)}.`
-    : `${share > 0.9 ? 'Nearly all' : share > 0.5 ? 'More than half' : 'The largest part'} is ${lower(first)}: ${percent(share)}${steps}.`);
+  const f = l.focus, trail = path(f), many = lands.length > 1;
+  $('trail').replaceChildren(...(trail.length > 1 ? trail : []).map((n) => (n === f ? el('span', { 'aria-current': 'location' }, labelOf(n)) : el('button', { type: 'button', onclick: () => goTo(n.key) }, labelOf(n)))));
+  const [first, same] = [...sums(f)].sort((a, b) => b[1].value - a[1].value)[0], share = same.value / f.value, big = same.nodes[0];
+  const thing = many ? nameOf(l) : SETS[state.set]?.thing ?? nameOf(l);
+  const lead = f.depth ? `${labelOf(f)}: ${percent(f.value / l.root.value)} of the whole. ` : `${capital(thing)}: ${figure(f, l.root)}${per()}. `;
+  const steps = same.nodes.length > 1 ? `, in ${same.nodes.length} separate steps` : '';
+  $('story').textContent = lead + (f.children.length === 1 ? `All of it is ${lower(brief(first, 50))}.`
+    : `${share > 0.9 ? 'Nearly all' : share > 0.5 ? 'More than half' : 'The largest part'} is ${lower(brief(first, 50))}: ${percent(share)}${steps}.`);
+  $('gap').textContent = gap();
+  const it = many ? LETTERS[l.i] : 'That';
+  $('drive').textContent = sideBySide() ? living(f.value, it) : impact().id === 'climate' && unitOf(l.root) === 'kg CO₂e' ? drive(f.value, it) : '';
   $('follow').hidden = !big.children.length;
-  $('follow').textContent = `Fly to ${lower(big.short)}`;
+  $('follow').textContent = `Fly to ${lower(brief(big.short, 40))}`;
   $('follow').onclick = () => goTo(big.key);
 
   const groups = new Map();
   lands.forEach((x, i) => !x.missing && x.focus.children.forEach((c) => { if (!groups.has(c.key)) groups.set(c.key, []); groups.get(c.key)[i] = c; }));
-  const sorted = [...groups].sort((a, b) => Math.max(...b[1].filter(Boolean).map((n) => n.value)) - Math.max(...a[1].filter(Boolean).map((n) => n.value)));
-  const top = Math.max(...sorted.flatMap(([, ns]) => ns.filter(Boolean).map((n) => n.value))), many = lands.length > 1, ref = reference();
-  $('rows').replaceChildren(...sorted.map(([key, ns]) => {
-    const some = ns.find(Boolean), deeper = ns.some((n) => n?.children.length), words = explain(some);
-    const bars = lands.map((x, i) => (!ns[i] ? null : el('span', { className: `bar${many ? ' many' : ''}` },
-      many ? el('em', {}, LETTERS[i]) : null,
-      el('span', { className: 'fill', style: `width:${(ns[i].value / top) * 100}%;background:${colour(drought(ns[i].value / ref), palette())}` }),
-      el('span', {}, amount(ns[i].value, unit.length > 9 ? '' : unit, top)))));
+  const sorted = [...groups].map(([key, ns]) => [key, ns, most(ns)]).sort((a, b) => b[2].value - a[2].value), top = sorted[0][2];
+  $('rows').replaceChildren(...sorted.map(([key, ns, some]) => {
+    const deeper = ns.some((n) => n?.children.length), words = explain(some), mark = sign(some);
+    const lines = lands.map((x, i) => (!ns[i] ? null : el('span', { className: `bar${many ? ' many' : ''}` },
+      many ? el('em', {}, LETTERS[x.i]) : null,
+      el('span', { className: 'fill', style: `width:${(ns[i].value / top.value) * 100}%;background:${shade(ns[i])}` }),
+      el('span', { title: ns[i].real?.[1] ?? '' }, ns[i].real && ns[i].real[1].length > 12 ? percent(ns[i].value / x.focus.value) : figure(ns[i], x.root, ns[i].real ? some : top).replace(unitOf(x.root).length > 12 ? unitOf(x.root) : '\u0000', '')))));
     const extra = el('span', { className: 'more', hidden: openKey !== key }, [words, some.name !== some.short && !some.kind ? `In the data: ${some.name}.` : '', some.place ? `Place: ${some.place}.` : ''].filter(Boolean).join(' ') || 'This is as deep as the data goes.');
     const b = el('button', { type: 'button', data: { key }, onclick: () => { if (deeper) goTo(key); else { extra.hidden = !extra.hidden; b.setAttribute('aria-expanded', String(!extra.hidden)); } } },
-      el('span', { className: 'name' }, some.short, deeper ? el('i', { 'aria-hidden': 'true' }, '›') : null), ...bars, extra);
+      el('span', { className: 'name' }, el('span', {}, mark ? picture(mark) : null, some.kind === 'food' ? brief(some.short, 44) : some.short), deeper ? el('i', { 'aria-hidden': 'true' }, '›') : null), ...lines, extra);
     if (!deeper) b.setAttribute('aria-expanded', String(openKey === key));
-    const point = () => { hover = { land: ns[active] ? l : lands[ns.findIndex(Boolean)], node: some, shared: true }; paint(); }, leave = () => { hover = null; paint(); };
+    const point = () => { hover = { land: lands[ns.indexOf(some)], node: some }; paint(false); }, leave = () => { hover = null; paint(false); };
     Object.assign(b, { onpointerenter: point, onpointerleave: leave, onfocus: point, onblur: leave });
     return el('li', {}, b);
   }));
-  const impact = state.set === 'foods' ? IMPACTS.find((x) => x.id === state.impact) : IMPACTS[0];
-  $('about').textContent = state.set === 'own' ? 'Your file is only read by this page. It is not sent anywhere.'
-    : state.set === 'foods' ? `Per kilo of food as sold in France, from farm to fork. ${impact.name} in ${impact.unit}.${state.cut === 'ingredients' && lands.some((x) => !x.root.children.some((c) => c.kind === 'ingredient')) ? ' No recipe is known for every food here, so some show the journey instead.' : ''}`
-    : SETS[state.set].about;
-  $('scale-what').textContent = state.relative ? 'Share of the current view' : lands.length > 1 ? 'Share of the heaviest product' : 'Share of the whole product';
+  // bars can only be compared if every figure beside them gets the same room
+  $('rows').style.setProperty('--figure', `${Math.max(...[...$('rows').querySelectorAll('.bar > span:last-child')].map((x) => x.textContent.length)) * 0.58}em`);
+  $('about').textContent = aboutText(l);
+}
+function aboutText(l) {
+  if (state.set === 'own') return 'Your table is only read by this page. It is not sent anywhere.';
+  if (!measured()) return SETS[state.set].about;
+  if (sideBySide()) {
+    const f = l.focus;
+    if (f.harm) return `${f.about} Counted in ${f.real[1]}.`;
+    return f.depth ? '' : 'Only climate change is counted in CO₂. Water, land and the others each have a unit of their own. Points put them side by side.';
+  }
+  const x = impact(), known = state.set === 'foods' && state.cut === 'ingredients' && lands.some((y) => !y.root.children.some((c) => c.kind === 'ingredient'));
+  return `${x.about} Counted from farm to fork, for food as sold in France.${known ? ' Not every food has a known recipe. Those show the journey instead.' : ''}`;
+}
+
+/* ---------- where a food stands, and what weighs less ---------- */
+let asked = 0;
+async function extras(l) {
+  const box = $('extras'), mine = ++asked;
+  if (!l || state.set !== 'foods' || state.at) { box.replaceChildren(); return; }
+  const [index, all] = await Promise.all([foods(), totals(state.impact, state.per)]);
+  if (mine !== asked) return;
+  const i = index.at.get(l.id), f = index.list[i], { less, count } = standing(all, i), s = spread(all), high = Math.max(...s.bins);
+  const kin = standing(all, i, (j) => index.list[j].kind === f.kind), kind = lower(index.kinds[f.kind][0]);
+  const better = lighter(index.list, index.kinds, all, i);
+  const strip = el('div', { className: 'strip', role: 'img', 'aria-label': `Heavier than ${percent(less)} of all foods` },
+    el('div', { className: 'hills' }, ...s.bins.map((n, b) => el('i', { style: `height:${Math.max(n ? 4 : 0, (n / high) * 100)}%;background:${colour((b + 0.5) / s.bins.length, sideBySide() ? 'climate' : impact().theme, state.safe)}` }))),
+    ...lands.map((x) => el('b', { className: x === l ? 'on' : '', style: `left:${s.at(all[index.at.get(x.id)]) * 100}%` }, lands.length > 1 ? LETTERS[x.i] : '')));
+  box.replaceChildren(
+    el('h3', {}, 'Among all foods'), strip, el('p', { className: 'ends' }, el('span', {}, 'lightest'), el('span', {}, 'heaviest')),
+    el('p', {}, `Heavier than ${percent(less)} of ${count.toLocaleString('en')} foods${kin.count > 5 ? `, and than ${percent(kin.less)} of ${kin.count} in “${kind}”` : ''}.`),
+    ...(better.length ? [el('h3', {}, 'Close to it, but lighter'), el('ul', { className: 'swaps' }, ...better.map((x) => el('li', {}, el('button', { type: 'button', title: x.food.name, onclick: () => add(x.food.code) }, el('span', {}, brief(x.food.name, 40)), el('b', {}, `${percent(x.less)} less`)))))] : []),
+    el('p', { className: 'quality' }, `How sure is this? The data scores ${f.quality.toFixed(1)} on a scale from 1, very good, to 5, very poor.${f.quality > 3 ? ' Above 3, take the figure as a rough guess.' : ''}`));
+}
+
+const pictures = new Map();
+/** A small drawing, the same as the one that stands on the land. */
+function picture(name, ground) {
+  const key = `${name}/${ground}/${state.safe}`;
+  if (!pictures.has(key)) {
+    const c = el('canvas', { width: 52, height: 52 }), x = c.getContext('2d');
+    x.beginPath(); x.roundRect?.(1, 1, 50, 50, 9); if (!x.roundRect) x.rect(1, 1, 50, 50); x.clip();
+    x.fillStyle = ground ? (name === 'forest' ? '#2b5f3f' : THEMES[ground].solid) : '#c9d3a2'; x.fillRect(0, 0, 52, 52);
+    if (ground) { const p = x.createPattern(texture(name), 'repeat'); p.setTransform(new DOMMatrix().scale(name === 'scorched' || name === 'quarry' ? 0.55 : 0.5)); x.fillStyle = p; x.fillRect(0, 0, 52, 52); } else draw(x, name, 26, 26, 21, 4);
+    pictures.set(key, c.toDataURL());
+  }
+  return el('img', { src: pictures.get(key), alt: '', width: 22, height: 22 });
+}
+/** Only explains what is in view. */
+function legend() {
+  const side = sideBySide(), items = [], shown = lands.filter((l) => l.box).flatMap((l) => (l.shown ?? []).filter((n) => within(n, l.focus)));
+  $('scale').hidden = side;
+  $('stretch').hidden = side;
+  if (side) for (const [, t] of Object.entries(THEMES)) items.push([picture(t.ground, Object.keys(THEMES).find((k) => THEMES[k] === t)), t.name]);
+  if (!state.at && lands.some((l) => l.box && l.root.box[2] < 0.995)) items.push([picture('forest', 'land'), 'Saved against the heaviest']);
+  const seen = new Map();
+  for (const n of shown) { const s = sign(n); if (s && n.area * 1e5 > 20) seen.set(s, (seen.get(s) ?? 0) + n.area); }
+  for (const [s] of [...seen].sort((a, b) => b[1] - a[1]).slice(0, side ? 3 : 6)) items.push([picture(s), SIGNS[s]]);
+  $('key').replaceChildren(...items.map(([img, name]) => el('li', {}, img, name)));
+  const what = state.set === 'own' ? 'Share' : `${impact().name}, as a share`;
+  $('scale-what').textContent = `${what} of ${state.relative ? 'the part in view' : lands.length > 1 ? 'the heaviest one' : 'the whole'}`;
+}
+function ramp() {
+  const c = $('ramp').getContext('2d'), t = impact().theme;
+  for (let x = 0; x < 640; x++) { c.fillStyle = colour(x / 639, t, state.safe); c.fillRect(x, 0, 1, 36); }
 }
 const lit = (node) => document.querySelectorAll('.rows button').forEach((b) => b.classList.toggle('lit', !!node && (node.key === b.dataset.key || node.key.startsWith(`${b.dataset.key}/`))));
 
 const deepestLayer = () => Math.max(1, ...lands.map((l) => l.focus.height));
 function layerButtons() {
-  const most = deepestLayer(), now = Math.min(state.detail, most);
-  $('layers').textContent = `${now} of ${most}`;
+  const deepest = deepestLayer(), now = Math.min(state.detail, deepest);
+  $('layers').textContent = `${now} of ${deepest}`;
   $('less').disabled = now <= 1;
-  $('more').disabled = now >= most;
+  $('more').disabled = now >= deepest;
 }
-$('less').onclick = () => { state.detail = Math.max(1, Math.min(state.detail, deepestLayer()) - 1); goTo(state.at, { push: false }); };
-$('more').onclick = () => { state.detail = Math.min(deepestLayer(), state.detail + 1); goTo(state.at, { push: false }); };
-$('relative').onchange = (e) => { state.relative = e.target.checked; paint(); panel(); };
-$('safe').onchange = (e) => { state.safe = e.target.checked; ramp(); paint(); panel(); remember(false); };
+$('less').onclick = () => { state.detail = Math.max(1, Math.min(state.detail, deepestLayer()) - 1); goTo(state.at, { travel: false }); };
+$('more').onclick = () => { state.detail = Math.min(deepestLayer(), state.detail + 1); goTo(state.at, { travel: false }); };
+$('relative').onchange = (e) => { state.relative = e.target.checked; paint(); panel(); legend(); };
+$('safe').onchange = (e) => { state.safe = e.target.checked; ramp(); paint(); heads(); panel(); legend(); remember(false); };
 
-/* ---------- the bar with choices ---------- */
+/* ---------- choosing ---------- */
 function choose(set) {
-  if (state.set === set && lands.length) return;
+  if (state.set === set && (lands.length || set === 'own')) return;
+  const stay = measured() && (set === 'foods' || set === 'meal') && !['all', 'climate'].includes(state.impact);
   Object.assign(state, { set, at: '', detail: 1 });
+  if (!stay) state.impact = set === 'foods' ? 'all' : 'climate';
   active = 0;
-  state.items = set === 'foods' ? [...POPULAR] : set === 'own' ? [] : [...SETS[set].start];
+  state.items = set === 'foods' ? [...POPULAR] : SETS[set] ? [...SETS[set].start] : [];
   show();
 }
-const toggle = (id) => {
+function toggle(id) {
   const i = state.items.indexOf(id);
   if (i >= 0) { if (state.items.length === 1 && state.set !== 'foods') return; state.items.splice(i, 1); }
   else { if (state.items.length >= MOST) return; state.items.push(id); }
   const order = SETS[state.set]?.items.map((x) => x.id);
   if (order) state.items.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   show({ keep: true });
-};
-function controls() {
-  const tabs = [...Object.entries(SETS).map(([id, s]) => [id, s.title]), ['foods', '2,451 foods'], ['own', 'Your own data']];
-  if (!$('sets').children.length) $('sets').append(...tabs.map(([id, name]) => el('button', { type: 'button', data: { id }, onclick: () => choose(id) }, name)));
-  for (const b of $('sets').children) {
-    b.setAttribute('aria-pressed', String(b.dataset.id === state.set));
-    if (b.dataset.id === state.set && narrow.matches) $('sets').scrollLeft = b.offsetLeft - 60;
-  }
-  const kind = SETS[state.set] ? 'classic' : state.set;
-  if (kind === 'foods') return foodBar();
-  $('choose').dataset.kind = kind;
-  if (kind === 'own') return ownBar();
-  const s = SETS[state.set], full = state.items.length >= MOST;
-  if (s.items.length < 2) return $('choose').replaceChildren(el('span', { className: 'hint' }, s.about));
-  const had = document.activeElement?.dataset?.pick;
-  $('choose').replaceChildren(...s.items.map((x) => {
-    const on = state.items.includes(x.id);
-    return el('button', { type: 'button', className: 'pick', data: { pick: x.id }, 'aria-pressed': String(on), disabled: !on && full, onclick: () => toggle(x.id) }, x.name);
-  }), el('span', { className: 'hint' }, full ? 'Three at a time. Switch one off to add another.' : 'Compare up to three, at the same scale.'));
-  if (had) $('choose').querySelector(`[data-pick="${had}"]`)?.focus();
 }
-
-async function foodBar() {
-  const bar = $('choose');
-  if (bar.dataset.kind !== 'foods') {
-    bar.dataset.kind = 'foods';
-    const input = el('input', { type: 'text', id: 'seek', placeholder: 'Search a food, like “lentils”', role: 'combobox', autocomplete: 'off', 'aria-expanded': 'false', 'aria-controls': 'found', 'aria-label': 'Search a food to add', 'aria-autocomplete': 'list' });
-    const list = el('ul', { id: 'found', className: 'found', role: 'listbox', hidden: true });
-    const select = el('select', { id: 'impact', 'aria-label': 'Kind of impact', onchange: (e) => { state.impact = e.target.value; show({ keep: true }); } }, ...IMPACTS.map((x) => el('option', { value: x.id }, x.name)));
-    const either = el('div', { className: 'either', role: 'group', 'aria-label': 'Slice by' }, ...[['ingredients', 'Ingredients'], ['journey', 'Farm to fork']].map(([id, name]) => el('button', { type: 'button', data: { cut: id }, onclick: () => { state.cut = id; show(); } }, name)));
-    bar.replaceChildren(el('div', { className: 'seek' }, input, list), either, select, el('span', { id: 'picked', style: 'display:contents' }));
-    search(input, list);
-  }
-  $('impact').value = state.impact;
-  bar.querySelectorAll('[data-cut]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cut === state.cut)));
-  const index = await foods();
-  $('picked')?.replaceChildren(...(narrow.matches ? state.items : []).map((c) => {
-    const name = index.foods[index.at.get(c)]?.[1] ?? c;
-    return el('button', { type: 'button', className: 'pick', 'aria-label': `Remove ${name}`, onclick: () => { toggle(c); $('seek').focus(); } }, `${name.length > 34 ? `${name.slice(0, 32)}…` : name}  ×`);
-  }));
-  const full = state.items.length >= MOST;
-  $('seek').disabled = full;
-  $('seek').placeholder = full ? 'Remove one to add another' : 'Search a food, like “lentils”';
-}
-
-const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').toLowerCase();
-function search(input, list) {
-  let hits = [], at = -1;
-  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); at = -1; };
-  const mark = () => { [...list.children].forEach((li, i) => { li.setAttribute('aria-selected', String(i === at)); if (i === at) { li.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', li.id); } }); };
-  const take = (code) => { input.value = ''; close(); if (!state.items.includes(code)) toggle(code); };
-  input.oninput = async () => {
-    const words = plain(input.value).split(/\s+/).filter(Boolean);
-    if (!words.length) return close();
-    const index = await foods();
-    index.plain ??= index.foods.map((f) => plain(`${f[1]} ${f[2]}`));
-    const score = (i) => { const name = plain(index.foods[i][1]); return (name.startsWith(words[0]) ? 0 : new RegExp(`\\b${words[0].replace(/\W/g, '')}`).test(name) ? 1 : 2) * 1000 + name.length; };
-    hits = index.plain.map((t, i) => (words.every((w) => t.includes(w)) ? i : -1)).filter((i) => i >= 0).sort((a, b) => score(a) - score(b)).slice(0, 40).map((i) => index.foods[i]);
-    at = hits.length ? 0 : -1;
-    list.replaceChildren(...(hits.length ? hits.map((f, i) => el('li', { role: 'option', id: `hit-${i}`, onpointerdown: (e) => { e.preventDefault(); take(f[0]); } }, el('span', {}, f[1]), el('small', {}, index.groups[f[3]].split(/,| and /)[0])))
-      : [el('li', { className: 'none' }, 'Nothing found. Try a single word, in English or French.')]));
-    list.hidden = false;
-    list.scrollTop = 0;
-    input.setAttribute('aria-expanded', 'true');
-    mark();
-  };
-  input.onkeydown = (e) => {
-    if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); close(); }
-    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); take(hits[at][0]); }
-    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && hits.length && !list.hidden) { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; mark(); }
-  };
-  input.onblur = close;
-}
-
-function ownBar(wrong) {
-  const input = el('input', { type: 'file', accept: '.csv,text/csv', multiple: true, id: 'file' });
-  const box = el('div', { className: 'drop' }, el('label', { htmlFor: 'file' }, 'Choose a CSV file'), input,
-    el('p', {}, ownFiles.length ? `In view: ${ownFiles.map((f) => f.name).join(', ')}` : 'or drop it here. Columns: id, parent_id, Process, Amount. Handy to have: Process_shorthand, Unit, Location.'),
-    el('p', {}, el('a', { href: 'data/2022/TableApple1kg_ClimateChange.csv', download: 'example.csv' }, 'Download an example')),
-    ownFiles.length ? el('button', { type: 'button', className: 'pick', onclick: () => { ownFiles = []; show(); } }, 'Clear') : null,
-    wrong ? el('p', { className: 'wrong', role: 'alert' }, wrong) : null);
-  input.onchange = () => take([...input.files]);
-  box.ondragover = (e) => { e.preventDefault(); box.classList.add('over'); };
-  box.ondragleave = () => box.classList.remove('over');
-  box.ondrop = (e) => { e.preventDefault(); take([...e.dataTransfer.files]); };
-  $('choose').replaceChildren(box);
+async function add(code) {
+  if (state.items.includes(code)) return say('That one is already in view.');
+  if (state.items.length >= MOST) { const out = state.items.pop(), index = await foods(); say(`Took the place of ${brief(index.list[index.at.get(out)].name)}.`); }
+  state.items.push(code);
+  active = state.items.length - 1;
+  show({ keep: true });
 }
 async function take(files) {
   const errors = [];
   for (const f of files.slice(0, MOST)) {
-    const name = f.name.replace(/\.csv$/i, '');
-    try { ownFiles = [...ownFiles.filter((x) => x.name !== name), { name, root: own(await f.text(), name) }].slice(-MOST); }
+    const name = f.name.replace(/\.(csv|tsv|txt)$/i, '');
+    try { const text = typeof f.text === 'function' ? await f.text() : f.text; ownFiles = [...ownFiles.filter((x) => x.name !== name), { name, text, root: own(text, name) }].slice(-MOST); }
     catch (e) { errors.push(`${f.name}: ${e.message}`); }
   }
-  await show();
-  if (errors.length) ownBar(errors.join(' '));
+  if (files.length > MOST) errors.push(`Only the first ${MOST} files were read.`);
+  keepOwn();
+  await show({ wrong: errors.join(' ') });
 }
+const keepOwn = () => store(() => sessionStorage, 'own', JSON.stringify(ownFiles.map(({ name, text }) => ({ name, text }))));
+const controls = bars({
+  state, show, choose, toggle, add, take,
+  get active() { return active; }, get ownFiles() { return ownFiles; },
+  setActive: (i) => { active = i; },
+  setFiles: (files) => { ownFiles = files; keepOwn(); show(); },
+  compare: (codes) => { state.items = [...codes]; active = 0; show(); },
+  example: async () => { const r = await fetch('data/example-bakery.csv'); take([{ name: 'A bakery (made-up figures)', text: await r.text() }]); },
+});
 for (const type of ['dragover', 'drop']) addEventListener(type, (e) => { if (state.set === 'own') e.preventDefault(); });
 
-/* ---------- address, link, image ---------- */
+/* ---------- address, link, image, table ---------- */
 function remember(push) {
   const q = new URLSearchParams({ set: state.set });
-  if (state.set !== 'own') q.set('items', state.items.join(','));
-  if (state.set === 'foods') { q.set('impact', state.impact); q.set('cut', state.cut); }
+  if (SETS[state.set] || state.set === 'foods') q.set('items', state.items.join(','));
+  if (state.set === 'meal') { q.set('meals', writeMeals(state.meals)); store(() => localStorage, 'meals', q.get('meals')); }
+  if (measured()) q.set('impact', state.impact);
+  if (state.set === 'foods') { q.set('cut', state.cut); q.set('per', state.per); }
   if (state.at) q.set('at', state.at);
   if (state.detail > 1) q.set('layers', state.detail);
   if (state.safe) q.set('safe', 1);
@@ -447,86 +472,112 @@ function remember(push) {
 }
 function recall() {
   const q = new URLSearchParams(location.hash.slice(1)), set = q.get('set');
-  state.set = SETS[set] || set === 'foods' || set === 'own' ? set : 'chocolate';
-  const asked = (q.get('items') ?? '').split(',').filter(Boolean).slice(0, MOST);
-  state.items = SETS[state.set] ? asked.filter((i) => SETS[state.set].items.some((x) => x.id === i)) : asked.filter((c) => /^[\w-]+$/.test(c));
-  if (!state.items.length && state.set !== 'own') state.items = SETS[state.set] ? [...SETS[state.set].start] : [...POPULAR];
-  state.impact = IMPACTS.some((x) => x.id === q.get('impact')) ? q.get('impact') : 'climate';
+  state.set = SETS[set] || ['foods', 'meal', 'own'].includes(set) ? set : 'chocolate';
+  const wanted = [...new Set((q.get('items') ?? '').split(',').filter(Boolean))].slice(0, MOST);
+  state.items = SETS[state.set] ? wanted.filter((i) => SETS[state.set].items.some((x) => x.id === i)) : wanted.filter((c) => /^[\w-]+$/.test(c));
+  if (!state.items.length && !['own', 'meal'].includes(state.set) && !(state.set === 'foods' && q.has('items'))) state.items = SETS[state.set] ? [...SETS[state.set].start] : [...POPULAR];
+  const meals = q.get('meals') ?? store(() => localStorage, 'meals');
+  if (meals) state.meals = readMeals(meals);
+  state.impact = q.get('impact') === 'all' || IMPACTS.some((x) => x.id === q.get('impact')) ? q.get('impact') : state.set === 'foods' ? 'all' : 'climate';
   state.cut = q.get('cut') === 'journey' ? 'journey' : 'ingredients';
+  state.per = BASES[q.get('per')] ? q.get('per') : 'kilo';
   state.at = q.get('at') ?? '';
-  state.detail = Math.max(1, Math.min(20, Number(q.get('layers')) || 1));
+  state.detail = Math.max(1, Math.min(20, Math.floor(Number(q.get('layers'))) || 1));
   state.safe = q.get('safe') === '1';
   $('safe').checked = state.safe;
+  active = Math.max(0, Math.min(active, (state.set === 'meal' ? state.meals.length : MOST) - 1));
 }
+const view = () => JSON.stringify([state.set, state.items, state.set === 'meal' && state.meals, measured() && state.impact, state.cut, state.per]);
 addEventListener('popstate', () => {
-  const old = JSON.stringify([state.set, state.items, state.impact, state.cut]);
+  const old = view();
   recall();
   ramp();
-  if (old === JSON.stringify([state.set, state.items, state.impact, state.cut]) && lands.length) goTo(state.at, { push: false });
+  if (old === view() && lands.length) goTo(state.at, { push: false, travel: false });
   else show({ keep: true, push: false });
 });
-function say(text) {
-  document.querySelector('.said')?.remove();
-  const s = el('div', { className: 'said', role: 'status' }, text);
-  document.body.append(s);
-  setTimeout(() => s.remove(), 2600);
-}
-$('share').onclick = async () => {
-  if (state.set === 'own') return say('Your own data stays with you, so there is no link to it.');
+async function share() {
+  if (state.set === 'own') return say('Your own data stays with you, so there is no link to it. Save the image instead.');
+  if (navigator.share && narrow.matches) { try { await navigator.share({ title: 'Impact Landscapes', url: location.href }); } catch { /* changed their mind */ } return; }
   try { await navigator.clipboard.writeText(location.href); say('Link copied. It opens on exactly this view.'); } catch { say('Copy the address of this page to share this view.'); }
-};
-$('save').onclick = () => {
-  if (!lands.length) return;
+}
+const download = (blob, name) => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+const fileName = (s) => s.normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 50) || 'landscape';
+function saveImage() {
+  if (!lands.length) return say('There is nothing in view yet.');
   const w = 1600, h = 1000, c = el('canvas', { width: w * 2, height: h * 2 }), x = c.getContext('2d'), each = (w - 80) / lands.length;
   x.scale(2, 2); x.density = 2;
   x.fillStyle = '#eef2e7'; x.fillRect(0, 0, w, h);
-  const font = (weight, s) => { x.font = `${weight} ${s}px "Work Sans Variable", system-ui, sans-serif`; };
-  const cams = targets(), old = boxes().find(Boolean), grow = Math.min((each - 20) / old.w, 740 / old.h);
+  const font = (heavy, s) => { x.font = `${heavy} ${s}px "Work Sans Variable", system-ui, sans-serif`; };
+  const all = lands.map((_, i) => ({ x: 40 + i * each + 10, y: 124, w: each - 20, h: 730 })), cams = targets(all), top = most(lands.map((l) => l.focus));
   lands.forEach((l, i) => {
-    const box = { x: 40 + i * each + 10, y: 128, w: each - 20, h: 740 };
-    drawLandscape(x, { ...viewOf(l, box), cam: { ...cams[i], k: cams[i].k * grow }, hover: null });
+    const box = all[i];
+    drawLandscape(x, { ...viewOf(l, box), cam: cams[i], weave: null });
     x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#1c2612';
-    font(640, 26); x.fillText(l.root.short, box.x + box.w / 2, 72, box.w);
-    font(440, 21); x.fillText(l.missing ? '' : `${l.focus.depth ? `${l.focus.short}: ` : ''}${amount(l.focus.value, l.root.unit)}`, box.x + box.w / 2, 104, box.w);
+    font(640, 26); x.fillText(nameOf(l), box.x + box.w / 2, 68, box.w);
+    font(440, 21); x.fillText(l.missing ? '' : `${l.focus.depth ? `${labelOf(l.focus)}: ` : ''}${figure(l.focus, l.root, top)}${per()}`, box.x + box.w / 2, 102, box.w);
   });
-  for (let i = 0; i < 360; i++) { x.fillStyle = colour(i / 359, palette()); x.fillRect(50 + i, 905, 1.5, 16); }
-  x.fillStyle = '#1c2612'; x.textAlign = 'center'; font(440, 16);
-  for (const [s, t] of [[0.01, '1%'], [0.05, '5%'], [0.15, '15%'], [0.3, '30%'], [0.5, '50%+']]) x.fillText(t, 50 + drought(s) * 360, 942);
-  x.textAlign = 'left'; x.fillText($('scale-what').textContent, 440, 919);
+  x.textAlign = 'left';
+  if (!sideBySide()) {
+    for (let i = 0; i < 360; i++) { x.fillStyle = colour(i / 359, impact().theme, state.safe); x.fillRect(50 + i, 892, 1.5, 16); }
+    x.fillStyle = '#1c2612'; font(440, 16); x.fillText($('scale-what').textContent, 50, 880);
+    x.textAlign = 'center';
+    for (const [s, t] of [[0.01, '1%'], [0.05, '5%'], [0.15, '15%'], [0.3, '30%'], [0.5, '50%+']]) x.fillText(t, 50 + weight(s) * 360, 929);
+    x.textAlign = 'left';
+  }
+  let at = sideBySide() ? 50 : 480;
+  font(440, 16);
+  for (const li of $('key').children) { const t = li.textContent, wide = x.measureText(t).width + 54; if (at + wide > w - 40) break; x.drawImage(li.querySelector('img'), at, 887, 26, 26); x.fillStyle = '#1c2612'; x.fillText(t, at + 34, 906); at += wide; }
   x.textAlign = 'right'; x.fillStyle = '#56624a';
-  x.fillText(`Impact Landscapes${state.set === 'own' ? '' : `. Data: Agribalyse ${state.set === 'foods' ? '3.2' : '3.0.1'}, ADEME`}`, w - 50, 942);
-  c.toBlob((b) => { const a = el('a', { href: URL.createObjectURL(b), download: 'impact-landscape.png' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('Image saved.'); });
-};
+  x.fillText(`Impact Landscapes${state.set === 'own' ? '' : `. Data: ADEME, Agribalyse ${measured() ? '3.2' : '3.0.1'}`}`, w - 50, 965);
+  c.toBlob((b) => { download(b, `${fileName(lands.map((l) => nameOf(l)).join(' '))}.png`); say('Image saved.'); });
+}
+function saveTable() {
+  const l = current();
+  if (!l) return say('There is nothing in view yet.');
+  download(new Blob([`\uFEFF${toTable(l.root)}`], { type: 'text/csv' }), `${fileName(nameOf(l))}.csv`);
+  say(`Table of ${nameOf(l)} saved.`);
+}
+for (const b of document.querySelectorAll('[data-do]')) b.onclick = { share, image: saveImage, table: saveTable, tour: () => tour(), about: () => $('about-box').showModal() }[b.dataset.do];
+$('about-box').addEventListener('click', (e) => { if (e.target === $('about-box') || e.target.closest('[data-close]')) $('about-box').close(); });
 
 /* ---------- a short flight for newcomers ---------- */
 const TOUR = [
-  { text: () => 'You are looking at two bars of chocolate from the air. Every field is one step in making them.', do: () => goTo('') },
-  { text: () => 'The bigger and browner a field, the more it adds to climate change. Small and green is good news.', do: () => goTo('') },
-  { text: () => `Click a field to fly in and see what is behind it. We are now inside the largest one: ${lower(lands[active].focus.short)}, a paste of ground cocoa beans.`, do: () => goTo(lands[0].root.children[0].key) },
+  { text: () => 'You are looking at two bars of chocolate from the air. Every field is one step in making them.', do: () => goTo('', { travel: false }) },
+  { text: () => 'The larger a field, the more it adds to climate change. Light steps are green. Heavy ones are scorched. The forest around the second bar is what it saves against the first.', do: () => goTo('', { travel: false }) },
+  { text: () => `Click a field to fly in and see what is behind it. We are now inside the largest one: ${lower(lands[0].focus.short)}, a paste of ground cocoa beans.`, do: () => goTo(lands[0].root.children[0].key) },
   { text: () => 'Keep going and you find the cause. For cocoa from Indonesia it is mostly forest that was cut down.', do: () => { let n = lands[0].focus; for (let i = 0; i < 2 && n.children[0].children.length; i++) n = n.children[0]; goTo(n.key); } },
-  { text: () => 'Press Esc or use the path to fly back. Then try a pizza, or look up what you had for dinner.', do: () => goTo('') },
+  { text: () => 'Press Esc or use the path to fly back. Curious about your own dinner? Put it together under “Your meal”.', do: () => goTo('') },
 ];
 async function tour(i = 0) {
-  if (i === 0 && (state.set !== 'chocolate' || state.items.join() !== 'id,ci')) { Object.assign(state, { set: 'chocolate', items: ['id', 'ci'], at: '', detail: 1 }); await show(); }
-  if (i === 0) { state.detail = 1; active = 0; }
-  const box = $('caption'), last = i === TOUR.length - 1;
+  if (i === 0) {
+    if (state.set !== 'chocolate' || state.items.join() !== 'id,ci') { Object.assign(state, { set: 'chocolate', items: ['id', 'ci'], at: '' }); active = 0; state.detail = 1; await show(); }
+    state.detail = 1; active = 0;
+  }
+  const box = $('caption'), last = i === TOUR.length - 1, button = (name, run, go) => el('button', { type: 'button', className: go ? 'go' : '', onclick: run }, name);
   TOUR[i].do();
   box.hidden = false;
   box.replaceChildren(el('p', { 'aria-live': 'polite' }, TOUR[i].text()),
-    el('div', {}, el('small', {}, `${i + 1} of ${TOUR.length}`), last ? null : el('button', { type: 'button', onclick: endTour }, 'Close'), el('button', { type: 'button', className: 'go', onclick: () => (last ? endTour() : tour(i + 1)) }, last ? 'Start exploring' : 'Next')));
+    el('div', {}, el('small', {}, `${i + 1} of ${TOUR.length}`), button(last ? 'Look around' : 'Skip', endTour), last ? button('Your meal', () => { endTour(); choose('meal'); }, true) : button('Next', () => tour(i + 1), true)));
   if (i) box.querySelector('.go').focus({ preventScroll: true });
 }
-function endTour() { $('caption').hidden = true; try { localStorage.setItem('seen', '1'); } catch { /* private window */ } }
-$('tour').onclick = () => tour();
+function endTour() { $('caption').hidden = true; store(() => localStorage, 'seen', '1'); }
 
 /* ---------- start ---------- */
-new ResizeObserver(() => { if (!lands.length) return size(); size(); const to = targets(); if (flight) goTo(state.at, { fly: false, push: false }); else lands.forEach((l, i) => (l.cam = to[i])); frame(); }).observe($('stage'));
-narrow.addEventListener('change', () => { heads(); controls(); goTo(state.at, { fly: false, push: false }); });
+new ResizeObserver(() => {
+  size();
+  if (!lands.length) return;
+  if (flight) return goTo(state.at, { fly: false, push: false, travel: false });
+  const all = boxes(), to = targets(all);
+  lands.forEach((l, i) => { l.cam = to[i]; l.box = all[i]; });
+  frame(true);
+}).observe($('stage'));
+narrow.addEventListener('change', () => { controls(); goTo(state.at, { fly: false, push: false, travel: false }); });
+const kept = store(() => sessionStorage, 'own');
+if (kept) try { ownFiles = JSON.parse(kept).map((f) => ({ ...f, root: own(f.text, f.name) })); } catch { ownFiles = []; }
 recall();
 ramp();
 const deep = location.hash.length > 1;
 await show({ keep: true, push: false });
-document.fonts?.ready.then(paint);
-let seen; try { seen = localStorage.getItem('seen'); } catch { /* private window */ }
-if (!deep && !seen) tour();
+document.fonts?.ready.then(() => paint());
+if (!deep && !store(() => localStorage, 'seen')) tour();
 Object.assign(window, { landscapes: { state, goTo, get lands() { return lands; }, get busy() { return !!flight; }, project, boxes } });
