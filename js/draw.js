@@ -48,6 +48,8 @@ function angleOf(node) {
   return node.angle;
 }
 
+/** The colour of the page around the landscapes. */
+export const PAPER = '#f4f6ee';
 const HEDGE = '#1a2a05', HEDGE_SAFE = '#0f2b2b';
 const hedge = (level, k) => Math.min(level <= 1 ? 6 : level === 2 ? 2.8 : 1.3, Math.max(1, k * 0.045));
 
@@ -283,9 +285,9 @@ export function drawLandscape(g, view) {
     trace(g, node.polygon, to);
     g.rect(box.x, box.y, box.w, box.h);
     g.globalAlpha = alpha;
-    g.fillStyle = 'rgba(255,255,255,.82)';
+    g.fillStyle = 'rgba(244,246,238,.82)'; g.globalCompositeOperation = 'source-atop'; // only on the land, or the page around it shifts a shade
     g.fill('evenodd');
-    g.globalAlpha = 1;
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
   // a product without the step that was chosen steps back: no colour, no names
   const gray = view.gray ?? 0;
@@ -294,12 +296,12 @@ export function drawLandscape(g, view) {
     const [cx, cy] = to([0, 0]);
     g.beginPath(); g.arc(cx, cy, root.box[2] * cam.k + 4, 0, 7); g.clip();
     g.globalAlpha = gray; g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(box.x, box.y, box.w, box.h);
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = gray * 0.66; g.fillStyle = '#fff'; g.fillRect(box.x, box.y, box.w, box.h);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = gray * 0.66; g.fillStyle = PAPER; g.fillRect(box.x, box.y, box.w, box.h);
     g.restore();
     if (view.label && view.note) {
       const [x, y] = [box.x + box.w / 2, to([0, 0])[1]];
       g.globalAlpha = gray; g.font = `600 16px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-      g.lineWidth = 9; g.strokeStyle = '#fff'; g.fillStyle = '#56624a';
+      g.lineWidth = 9; g.strokeStyle = PAPER; g.fillStyle = '#56624a';
       const lines = wrap(g, view.note, Math.max(110, Math.min(box.w - 40, root.box[2] * cam.k * 1.5)));
       lines.forEach((l, i) => g.strokeText(l, x, y + (i - (lines.length - 1) / 2) * 20)); lines.forEach((l, i) => g.fillText(l, x, y + (i - (lines.length - 1) / 2) * 20));
       g.globalAlpha = 1;
@@ -310,9 +312,11 @@ export function drawLandscape(g, view) {
   // up close the land runs on beyond the view, so it fades out instead of being cut off
   const [mx, my] = to([0, 0]), wide = cam.k * root.box[2];
   if (mx - wide < box.x - 2 || mx + wide > box.x + box.w + 2 || my - wide < box.y - 2 || my + wide > box.y + box.h + 2) {
-    const fade = 30, side = (x0, y0, x1, y1, x, y, w, h) => { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, '#fff'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(x, y, w, h); }, r = box.x + box.w, b = box.y + box.h;
+    g.globalCompositeOperation = 'source-atop';
+    const fade = 30, side = (x0, y0, x1, y1, x, y, w, h) => { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, PAPER); f.addColorStop(1, 'rgba(244,246,238,0)'); g.fillStyle = f; g.fillRect(x, y, w, h); }, r = box.x + box.w, b = box.y + box.h;
     side(box.x + 1, 0, box.x + fade, 0, box.x - 1, box.y - 1, fade, box.h + 2); side(r - 1, 0, r - fade, 0, r - fade + 1, box.y - 1, fade, box.h + 2);
     side(0, box.y + 1, 0, box.y + fade, box.x - 1, box.y - 1, box.w + 2, fade); side(0, b - 1, 0, b - fade, box.x - 1, b - fade + 1, box.w + 2, fade);
+    g.globalCompositeOperation = 'source-over';
   }
   return shown;
 }

@@ -1,6 +1,6 @@
 import { find, path, toTable } from './tree.js';
 import { plant, open } from './layout.js';
-import { drawLandscape, drawHover, project, unproject, swatch, ringMiddle } from './draw.js';
+import { PAPER, drawLandscape, drawHover, project, unproject, swatch, ringMiddle } from './draw.js';
 import { colour, weight, THEMES } from './colour.js';
 import { sign, SIGNS, draw } from './terrain.js';
 import { SETS, IMPACTS, BASES, classic, food, meal, foods, totals, own, explain, impactOf } from './data.js';
@@ -418,11 +418,12 @@ function roadmap() {
     return el('li', { className: `named${here ? ' here' : ''}` }, el('button', { type: 'button', 'aria-current': here ? 'location' : null, title: here ? 'You are here' : `Back to ${i ? n.short : lower(whole)}`, onclick: () => (here ? null : goTo(n.key)) },
       el('i', { 'aria-hidden': 'true' }, i ? String(i) : '◉'), el('span', {}, i ? brief(n.short, 34) : whole)));
   });
+  steps.push(el('li', { className: 'deeper' }, 'Layers in view'));
   for (let k = 1; k <= deepest; k++) steps.push(el('li', { className: k <= now ? 'shown' : '' }, el('button', { type: 'button', data: { layer: k }, 'aria-pressed': String(k <= now), 'aria-label': `Show ${k === 1 ? 'one layer' : `${k} layers`} deeper`, title: k === 1 ? 'One layer of fields' : `Show ${k} layers of fields at once`, onclick: () => { state.detail = k; goTo(state.at, { travel: false }); } }, el('i', {}, String(trail.length - 1 + k)))));
   box.replaceChildren(el('ol', {}, ...steps));
   const at = box.querySelector('.here');
   if (had) (box.querySelector(`[data-layer="${now}"]`) ?? at.firstChild).focus({ preventScroll: true });
-  box.scrollLeft = at.offsetLeft - (box.clientWidth - at.offsetWidth) / 2;
+  box.scrollLeft = at.offsetLeft + at.offsetWidth + 58 - box.clientWidth; // on a phone: this step, and as much as fits of the way here
 }
 $('gear').onclick = () => { const open = $('options').hidden; $('options').hidden = !open; $('gear').setAttribute('aria-expanded', String(open)); };
 const closeOptions = () => { if ($('options').hidden) return false; $('options').hidden = true; $('gear').setAttribute('aria-expanded', 'false'); return true; };
@@ -532,7 +533,7 @@ function saveImage() {
   if (!lands.length) return say('There is nothing in view yet.');
   const w = 1600, each = (w - 80) / lands.length, h = Math.round(Math.min(1000, each * 0.95 + 270)), low = h - 1000, c = el('canvas', { width: w * 2, height: h * 2 }), x = c.getContext('2d');
   x.scale(2, 2); x.density = 2;
-  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+  x.fillStyle = PAPER; x.fillRect(0, 0, w, h);
   const font = (heavy, s) => { x.font = `${heavy} ${s}px "Work Sans Variable", system-ui, sans-serif`; };
   const all = lands.map((_, i) => ({ x: 40 + i * each + 10, y: 124, w: each - 20, h: 730 + low })), cams = targets(all), top = most(lands.map((l) => l.focus));
   lands.forEach((l, i) => {
