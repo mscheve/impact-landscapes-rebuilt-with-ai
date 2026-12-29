@@ -1,6 +1,8 @@
-// Paints landscapes as farmland seen from the air.
+// Paints landscapes as farmland seen from the air, in the style of the 2022 original: flat green, yellow and brown,
+// rows across every field and thick dark hedges. New is what makes it a place: rows that follow the longest side,
+// a headland where the tractor turns, one sun for all shadows, trees in the hedges and life on the land.
 import { random, edgeDistance } from './layout.js';
-import { colour, weight, THEMES } from './colour.js';
+import { colour, weight, THEMES, mix, bright } from './colour.js';
 import { polygonContains } from '../vendor/voronoi.js';
 import { texture, smooth, sign, draw } from './terrain.js';
 
@@ -17,109 +19,183 @@ function trace(g, polygon, to) {
   g.closePath();
 }
 
-function fill(g, name, strength, cam, [x, y], turn, zoom) {
+function fill(g, name, strength, cam, [x, y], turn, zoom = 1) {
   if (strength < 0.02) return;
   const pattern = g.createPattern(texture(name), 'repeat');
   // Rows have one width at rest. During a flight the old ones grow and fade while the new ones come in.
   for (const [k, alpha] of g.weave) {
     if (alpha < 0.02) continue;
-    pattern.setTransform(new DOMMatrix().translate(x, y).rotate(turn).scale((cam.k / k) * zoom));
+    pattern.setTransform(new DOMMatrix().translate(x, y).rotate(turn).scale((cam.k / k) * zoom * 0.5));
     g.globalAlpha = strength * alpha * g.fade;
     g.fillStyle = pattern;
     g.fill();
   }
   g.globalAlpha = g.fade;
 }
-const ZOOM = { lush: 0.5, dry: 0.5, ploughed: 0.6, scorched: 0.8, lake: 0.8, smog: 1.1, quarry: 0.9, toxic: 1, forest: 0.52 };
-function ground(g, node, heavy, theme, solid, cam, to) {
-  const own = THEMES[theme].ground, turn = node.seed % 180, at = to(node.middle);
-  const grain = theme === 'climate' || theme === 'land', [from, till] = grain ? [0.62, 0.84] : [0.4, 0.66];
-  const last = solid ? 1 : smooth(from, till, heavy), first = solid ? 0 : 1 - smooth(...(grain ? [0.3, 0.52] : [from, till]), heavy);
-  fill(g, 'lush', first, cam, at, turn, ZOOM.lush);
-  if (grain && !solid) fill(g, 'dry', smooth(0.3, 0.52, heavy) * (1 - last), cam, at, turn, ZOOM.dry);
-  fill(g, own, last, cam, at, turn, ZOOM[own]);
+
+/** People plough along the longest side of a field. */
+function angleOf(node) {
+  if (node.angle === undefined) {
+    let far = 0;
+    const p = node.polygon;
+    for (let i = 0; i < p.length; i++) {
+      const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l > far) { far = l; node.angle = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+    }
+    if (node.angle > Math.PI / 2) node.angle -= Math.PI;
+    if (node.angle <= -Math.PI / 2) node.angle += Math.PI;
+  }
+  return node.angle;
 }
 
-// Trees along the hedges of a healthy field. The drier the field, the fewer are left.
+const HEDGE = '#1a2a05', HEDGE_SAFE = '#0f2b2b';
+const hedge = (level, k) => Math.min(level <= 1 ? 6 : level === 2 ? 2.8 : 1.3, Math.max(1, k * 0.045));
+
+/** The current path is the field. base: its colour, heavy: 0..1, sort: what grows on it. */
+function field(g, { node, base, heavy, theme, solid, sort, line, safe }, cam, to) {
+  const at = to(node.middle), turn = (angleOf(node) * 180) / Math.PI, room = node.room * cam.k, own = THEMES[theme].ground;
+  const much = own === 'stubble' ? 0 : solid ? 1 : smooth(0.42, 0.7, heavy);
+  const inset = (depth, style, alpha) => { g.globalAlpha = g.fade * alpha; g.strokeStyle = style; g.lineWidth = 2 * depth; g.stroke(); g.globalAlpha = g.fade; };
+  g.save();
+  g.clip();
+  if (much < 1) {
+    const ripe = own === 'stubble' ? (solid ? 0.35 : smooth(0.62, 0.95, heavy)) : 0, rows = 1 - much;
+    if (sort === 'orchard') fill(g, 'orchard', rows, cam, at, turn);
+    else if (sort === 'cleared') fill(g, 'stumps', rows, cam, at, turn);
+    else {
+      fill(g, 'rows', rows * (1 - ripe), cam, at, turn);
+      fill(g, 'stubble', rows * ripe, cam, at, turn);
+      const head = Math.min(15, room * 0.24);
+      if (head > 6 && !much) { inset(head + line / 2, base, 1); inset(head + line / 2 - 2, '#000', 0.15); inset(head + line / 2 - 4.4, base, 1); }
+    }
+  }
+  if (much > 0) {
+    if (own === 'lake') {
+      const s = Math.min(9, room * 0.16);
+      inset(line / 2 + s * 2.6, 'rgb(255,255,255)', 0.13 * much); inset(line / 2 + s * 1.5, 'rgb(255,255,255)', 0.2 * much); inset(line / 2 + s * 0.7, '#dfc98f', much);
+      fill(g, 'waves', much, cam, at, 0);
+    } else if (own === 'quarry') {
+      const step = Math.min(13, Math.max(6, room * 0.13));
+      for (let i = Math.min(9, Math.floor((room * 0.86) / step)); i > 0; i--) {
+        const d = line / 2 + i * step + (node.seed % 5) * 0.4;
+        inset(d + 1.6, '#2a2116', 0.5 * much); inset(d, mix(base, i % 2 ? '#fff6dc' : '#a08a62', i % 2 ? 0.24 : 0.16), much);
+      }
+      fill(g, 'gravel', much, cam, at, turn);
+    } else if (own === 'air') fill(g, 'rows', much, cam, at, turn);
+    else fill(g, own, much, cam, at, turn);
+  }
+  if (room > 24) fill(g, 'mottle', 1, cam, at, 0, 2.4);
+  // the hedge throws its shadow onto the field
+  if (room > 12) { g.translate(line * 0.45, line * 0.55); g.globalAlpha = g.fade * 0.26; g.strokeStyle = safe ? '#001a1a' : '#0c1600'; g.lineWidth = line + Math.min(4, room * 0.08); g.stroke(); }
+  g.restore();
+  g.globalAlpha = g.fade;
+}
+
+// Clouds of exhaust and dust that drift over a field.
+function clouds(g, node, much, cam, to) {
+  if (much < 0.1) return;
+  node.clouds ??= (() => {
+    const r = random(node.seed + 9), [x0, y0, x1, y1] = node.box, out = [];
+    for (let i = 0; i < 7; i++) {
+      const s = node.room * (0.17 + r() * 0.16), cx = x0 + r() * (x1 - x0), cy = y0 + r() * (y1 - y0);
+      out.push(Array.from({ length: 7 }, (_, j) => [cx + (j - 3) * s * 0.52 + (r() - 0.5) * s * 0.3, cy + (r() - 0.5) * s * 0.7, s * (0.42 + r() * 0.35) * (1 - Math.abs(j - 3) * 0.13)]));
+    }
+    return out;
+  })();
+  g.save(); g.clip();
+  const puff = (list, dx, dy, grow) => { g.beginPath(); for (const [x, y, s] of list) { const [px, py] = to([x, y]); g.moveTo(px + dx + s * cam.k * grow, py + dy); g.arc(px + dx, py + dy, s * cam.k * grow, 0, 7); } g.fill(); };
+  for (const list of node.clouds.slice(0, Math.ceil(much * node.clouds.length))) {
+    const lift = list[3][2] * cam.k;
+    g.globalAlpha = g.fade * 0.2; g.fillStyle = '#101a10'; puff(list, lift * 0.75, lift * 0.95, 1);
+    g.globalAlpha = g.fade; g.fillStyle = '#b9bab1'; puff(list, 0, 0, 1);
+    g.fillStyle = '#dfdfd6'; puff(list, -lift * 0.1, -lift * 0.14, 0.82);
+  }
+  g.restore(); g.globalAlpha = g.fade;
+}
+
+// Trees that grew out of the hedge. The drier the field, the fewer are left.
 function trees(node) {
   if (node.trees) return node.trees;
   const r = random(node.seed), size = Math.sqrt(node.area), out = [];
   const p = node.polygon, [mx, my] = node.middle;
   for (let i = 0; i < p.length; i++) {
     const a = p[i], b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    for (let d = r() * size * 0.12; d < l; d += size * (0.05 + r() * 0.16)) {
-      const f = d / l, s = size * (0.022 + r() * 0.02), x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
-      const m = Math.hypot(mx - x, my - y) || 1, inward = s * 1.1;
-      out.push([x + ((mx - x) / m) * inward, y + ((my - y) / m) * inward, s, r()]);
+    for (let d = r() * size * 0.3; d < l; d += size * (r() < 0.55 ? 0.035 + r() * 0.03 : 0.14 + r() * 0.3)) {
+      const f = d / l, s = size * (0.015 + r() * 0.016), x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, m = Math.hypot(mx - x, my - y) || 1;
+      out.push([x + ((mx - x) / m) * s * 0.7, y + ((my - y) / m) * s * 0.7, s, r()]);
     }
   }
   return (node.trees = out);
 }
-
-function plantTrees(g, node, heavy, cam, to, safe) {
-  const left = 0.85 * (1 - smooth(0.2, 0.62, heavy));
-  if (left <= 0) return;
-  const crown = safe ? ['#0f4353', '#3c8a96'] : ['#264a10', '#6c9a35'];
+function plantTrees(g, node, left, cam, to, safe) {
+  const crown = safe ? ['#0f3d3a', '#3f8a80'] : ['#23380a', '#55781c'];
   for (const [x, y, s, luck] of trees(node)) {
-    const r = s * cam.k;
-    if (luck > left || r < 1.3) continue;
+    const r = Math.min(9, s * cam.k);
+    if (luck > left || r < 1.6) continue;
     const [px, py] = to([x, y]);
-    g.fillStyle = 'rgba(10,20,0,.3)';
-    g.beginPath(); g.arc(px + r * 0.5, py + r * 0.6, r, 0, 7); g.fill();
-    g.fillStyle = crown[0];
-    g.beginPath(); g.arc(px, py, r, 0, 7); g.fill();
-    g.fillStyle = crown[1];
-    g.beginPath(); g.arc(px - r * 0.25, py - r * 0.3, r * 0.58, 0, 7); g.fill();
+    g.fillStyle = 'rgba(10,20,0,.28)'; g.beginPath(); g.arc(px + r * 0.6, py + r * 0.75, r, 0, 7); g.fill();
+    g.fillStyle = crown[0]; g.beginPath(); g.arc(px, py, r, 0, 7); g.fill();
+    g.fillStyle = crown[1]; g.beginPath(); g.arc(px - r * 0.24, py - r * 0.28, r * 0.56, 0, 7); g.fill();
   }
 }
 
-// Where cattle, factories and roads go: loose over the field, clear of the name in the middle.
+// Where cattle and buildings go: loose over the field, clear of the name in the middle.
 function places(node) {
   if (node.places) return node.places;
-  const r = random(node.seed + 5), size = Math.min(Math.sqrt(node.area) * 0.095, node.room * 0.3), [mx, my] = node.middle, [x0, y0, x1, y1] = node.box, out = [];
+  const r = random(node.seed + 5), size = Math.min(Math.sqrt(node.area) * 0.1, node.room * 0.28), [mx, my] = node.middle, [x0, y0, x1, y1] = node.box, out = [];
   // roughly how wide this field is on screen once the step above it fills the view, against a name of at most 140 pixels
-  const top = (node.parent ?? node).box, wide = (node.room / (top[2] - top[0])) * 360, fx = Math.min(0.95, 70 / wide), fy = Math.min(0.72, 46 / wide);
-  for (let i = 0; i < 260 && out.length < 5; i++) {
+  const top = (node.parent ?? node).box, wide = (node.room / (top[2] - top[0])) * 360, fx = Math.min(0.95, 74 / wide), fy = Math.min(0.72, 46 / wide);
+  for (let i = 0; i < 260 && out.length < 6; i++) {
     const p = [x0 + r() * (x1 - x0), y0 + r() * (y1 - y0)];
-    if (!polygonContains(node.polygon, p) || edgeDistance(node.polygon, p) < size * 1.15) continue;
+    if (!polygonContains(node.polygon, p) || edgeDistance(node.polygon, p) < size * 1.5) continue;
     if (((p[0] - mx) / (node.room * fx + size)) ** 2 + ((p[1] - my) / (node.room * fy + size)) ** 2 < 1) continue;
-    if (out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < size * 3)) continue;
+    if (out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < size * 2.6)) continue;
     out.push([...p, size, Math.floor(r() * 12)]);
   }
-  return (node.places = out);
+  // the building stands close to the hedge, the rest is spread out
+  return (node.places = out.sort((a, b) => edgeDistance(node.polygon, a) - edgeDistance(node.polygon, b)));
 }
-function road(g, node, cam, to) {
-  const angle = ((node.seed % 180) * Math.PI) / 180, dx = Math.cos(angle), dy = Math.sin(angle), [mx, my] = node.middle, off = node.room * 0.74;
-  const c = [mx - dy * off, my + dx * off], reach = Math.hypot(node.box[2] - node.box[0], node.box[3] - node.box[1]), w = Math.sqrt(node.area) * 0.1 * cam.k;
-  const a = to([c[0] - dx * reach, c[1] - dy * reach]), b = to([c[0] + dx * reach, c[1] + dy * reach]);
-  g.save(); g.clip();
-  const line = (width, style, dash = []) => { g.lineWidth = width; g.strokeStyle = style; g.setLineDash(dash); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); };
-  line(w * 1.25, 'rgba(240,236,220,.75)'); line(w, '#6a6b68'); line(Math.max(0.8, w * 0.07), '#fbfaf3', [w * 0.45, w * 0.4]);
-  g.restore();
-  return { c, dx, dy, size: w / cam.k };
+/** A line across the field, along its rows and clear of the middle: a road or a row of pylons. */
+function across(node, off) {
+  const a = angleOf(node), dx = Math.cos(a), dy = Math.sin(a), [mx, my] = node.middle;
+  const side = edgeDistance(node.polygon, [mx - dy * node.room * 0.5, my + dx * node.room * 0.5]) > 0 && node.seed % 2 ? 1 : -1;
+  const c = [mx - dy * node.room * off * side, my + dx * node.room * off * side], reach = Math.hypot(node.box[2] - node.box[0], node.box[3] - node.box[1]);
+  return { c, dx, dy, a, from: [c[0] - dx * reach, c[1] - dy * reach], till: [c[0] + dx * reach, c[1] + dy * reach] };
 }
-function signs(g, node, cam, to) {
+function signs(g, node, cam, to, line) {
   const name = sign(node), room = node.room * cam.k;
   if (!name || room < 9) return;
-  if (room < 17) { const [x, y] = to(node.middle); draw(g, name, x, y, room * 0.62, node.seed % 12); return; }
-  if (name === 'transport') {
-    trace(g, node.polygon, to);
-    const { c, dx, dy, size } = road(g, node, cam, to);
-    for (const [t, n] of [[-0.45, 0], [0.5, 1]]) {
-      const p = [c[0] + dx * node.room * t * 1.3, c[1] + dy * node.room * t * 1.3];
-      if (!polygonContains(node.polygon, p) || edgeDistance(node.polygon, p) < size * 0.7) continue;
+  if (room < 17) { const [x, y] = to(node.middle); draw(g, name, x, y, room * 0.6, node); return; }
+  const inside = (p, d) => polygonContains(node.polygon, p) && edgeDistance(node.polygon, p) > d;
+  if (name === 'transport' || name === 'energy') {
+    const road = name === 'transport', { c, dx, dy, a, from, till } = across(node, 0.7), w = Math.min(26, Math.max(4, Math.sqrt(node.area) * 0.075 * cam.k)), size = Math.min(15, Math.max(5, node.room * cam.k * 0.24));
+    g.save(); trace(g, node.polygon, to); g.clip();
+    const stroke = (width, style, dash = [], shift = 0) => { g.lineWidth = width; g.strokeStyle = style; g.setLineDash(dash); g.beginPath(); const p = to(from), q = to(till); g.moveTo(p[0] - dy * shift, p[1] + dx * shift); g.lineTo(q[0] - dy * shift, q[1] + dx * shift); g.stroke(); };
+    if (road) { stroke(w * 1.5, 'rgba(26,42,5,.3)'); stroke(w * 1.24, '#e6dfc4'); stroke(w, '#74746c'); stroke(Math.max(0.8, w * 0.07), '#fbf7e4', [w * 0.45, w * 0.4]); }
+    else for (const s of [-0.62, 0, 0.62]) stroke(Math.max(0.6, size * 0.055), 'rgba(22,28,14,.7)', [], s * size);
+    g.setLineDash([]);
+    for (const [t, n] of road ? [[-0.62, 0], [0.55, 1]] : [[-1.5, 0], [-0.5, 1], [0.5, 2], [1.5, 3]]) {
+      const reach = road ? node.room * 1.3 : Math.max(node.room * 0.8, (size * 4) / cam.k), p = [c[0] + dx * reach * t, c[1] + dy * reach * t];
+      if (!inside(p, (road ? w * 0.7 : line) / cam.k)) continue;
       const [x, y] = to(p);
-      g.save(); g.translate(x, y); g.rotate(Math.atan2(dy, dx)); draw(g, name, 0, 0, size * cam.k * 0.62, node.seed + n); g.restore();
+      draw(g, name, x, y, road ? w * 0.62 : size, { ...node, seed: node.seed + n }, a);
     }
+    g.restore();
     return;
   }
-  for (const [x, y, s, n] of places(node)) if (s * cam.k > 4) { const [px, py] = to([x, y]); draw(g, name, px, py, s * cam.k, n); }
+  const count = { animal: 5, cleared: 3, factory: 1, shop: 1, kitchen: 2, packaging: 2, chemistry: 2, fish: 3, orchard: 0 }[name];
+  places(node).slice(0, count).forEach(([x, y, s, n], i) => {
+    const size = Math.min(19, s * cam.k), [px, py] = to([x, y]);
+    if (size > 4) draw(g, name, px, py, i || name !== 'animal' ? size : size * 1.15, node, i && name === 'animal' ? 0 : angleOf(node), i, n);
+  });
 }
 
 const outside = (node, cam, box) => {
   const [x0, y0, x1, y1] = node.box, cx = box.x + box.w / 2, cy = box.y + box.h / 2;
   return (x1 - cam.x) * cam.k + cx < box.x || (x0 - cam.x) * cam.k + cx > box.x + box.w || (y1 - cam.y) * cam.k + cy < box.y || (y0 - cam.y) * cam.k + cy > box.y + box.h;
 };
+/** What a lighter product saves shows as a dashed ring with the size of the heaviest. They touch at the bottom, as in 2022. */
+export const ringMiddle = (root) => (root.box[2] < 0.995 ? root.box[2] - 1 : 0);
 
 /**
  * view: { root, focus, cam, box, reveal(node) → 0..1, reference, safe, theme, label(node), haze: [[node, 0..1]],
@@ -128,45 +204,50 @@ const outside = (node, cam, box) => {
  * Returns the fields that ended up on screen, for pointing at them.
  */
 export function drawLandscape(g, view) {
-  const { root, focus, cam, box, safe } = view, to = project(cam, box), shown = [];
+  const { root, focus, cam, box, safe } = view, to = project(cam, box), shown = [], level = (n) => n.depth - focus.depth;
   g.save();
   frameOf(g, box);
   g.fade = 1;
   g.weave = view.weave ?? [[cam.k, 1]];
   g.lineJoin = 'round';
 
-  // A slab of land: shadow on the table, earth along the edge. All slabs in view have the size of the heaviest product.
-  // What a lighter one saves is forest, so its area is exactly the difference.
-  const edge = Math.min(9, cam.k * 0.03), full = root.box[2] < 0.995, density = g.density ?? 1, [ox, oy] = to([0, 0]);
+  const density = g.density ?? 1, less = 1 - root.box[2] ** 2;
   if (cam.k < box.w * 3) {
+    const [ox, oy] = to([0, 0]);
     g.save();
-    g.shadowColor = 'rgba(30,40,15,.35)'; g.shadowBlur = 20 * density; g.shadowOffsetY = 7 * density;
-    g.beginPath(); g.arc(ox, oy + edge, cam.k, 0, 7);
-    g.fillStyle = '#3d2817'; g.fill();
+    g.shadowColor = 'rgba(30,40,15,.22)'; g.shadowBlur = 16 * density; g.shadowOffsetY = 5 * density;
+    g.beginPath(); g.arc(ox, oy, cam.k * root.box[2] * 0.998, 0, 7);
+    g.fillStyle = HEDGE; g.fill();
     g.restore();
-  }
-  if (full) {
-    g.beginPath(); g.arc(ox, oy, cam.k, 0, 7);
-    g.fillStyle = '#2b5f3f'; g.fill();
-    fill(g, 'forest', 1, cam, [ox, oy], 0, ZOOM.forest);
-    g.globalAlpha = 1;
-    g.strokeStyle = '#173324'; g.lineWidth = 2; g.stroke();
+    if (root.box[2] < 0.995) {
+      const [x, y] = to([0, ringMiddle(root)]), size = Math.max(11.5, Math.min(15, cam.k * 0.085)), text = `${Math.round(less * 100)}% less`;
+      g.font = `500 ${size}px ${FONT}`;
+      const gap = view.label && cam.k > 70 ? (g.measureText(text).width / 2 + 8) / cam.k : 0;
+      g.strokeStyle = '#7d8672'; g.lineWidth = 1.2; g.setLineDash([5, 5]);
+      g.beginPath(); g.arc(x, y, cam.k, -Math.PI / 2 + gap, Math.PI * 1.5 - gap); g.stroke(); g.setLineDash([]);
+      if (gap) { g.fillStyle = '#4c5a40'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y - cam.k); }
+    }
   }
 
-  const lines = [], standing = [];
+  const lines = [], standing = [], woods = [], sky = [];
   const visit = (node, fade, own) => {
     if (outside(node, cam, box)) return;
     const solid = node.theme ?? own, t = node.children.length && node.open ? view.reveal(node) : 0;
     if (t < 1) {
-      const heavy = weight(node.value / view.reference);
+      const heavy = weight(node.value / view.reference), theme = solid ?? view.theme, sort = sign(node), line = hedge(level(node), cam.k * root.box[2]);
       g.fade = g.globalAlpha = fade;
+      // patches of one crop are never quite the same colour
+      const base = solid && !safe ? mix(THEMES[solid].solid, node.seed % 2 ? '#ffffff' : '#000000', (node.seed % 7) * 0.012) : colour(solid ? 0.5 + (node.seed % 7) * 0.03 : heavy, theme, safe);
+      node.tint = base;
       trace(g, node.polygon, to);
-      g.fillStyle = solid && !safe ? THEMES[solid].solid : colour(solid ? 0.5 + (node.seed % 7) * 0.03 : heavy, solid ?? view.theme, safe); g.fill();
+      g.fillStyle = base; g.fill();
       if (node.area * cam.k * cam.k > 150) {
-        ground(g, node, heavy, solid ?? view.theme, !!solid, cam, to);
-        if (!solid) plantTrees(g, node, heavy, cam, to, safe);
+        field(g, { node, base, heavy, theme, solid, sort, line, safe }, cam, to);
+        if (THEMES[theme].ground === 'air') sky.push([node, solid ? 1 : smooth(0.42, 0.7, heavy), fade * (1 - t)]);
+        const left = solid ? 0.55 : 0.95 * (1 - smooth(0.3, 0.85, heavy));
+        if (left > 0.05) woods.push([node, left, fade * (1 - t)]);
       }
-      if (t < 0.5) { shown.push(node); standing.push([node, fade * (1 - 2 * t)]); }
+      if (t < 0.5) { shown.push(node); standing.push([node, fade * (1 - 2 * t), line]); }
     }
     if (t > 0) {
       for (const c of node.children) visit(c, fade * t, solid);
@@ -175,19 +256,23 @@ export function drawLandscape(g, view) {
   };
   visit(root, 1, null);
   g.setLineDash([]);
-  for (const [node, fade] of standing) { g.globalAlpha = fade; signs(g, node, cam, to); }
+  for (const [node, fade, line] of standing) { g.globalAlpha = fade; signs(g, node, cam, to, line); }
+  for (const [node, much, fade] of sky) { g.fade = fade; trace(g, node.polygon, to); clouds(g, node, much, cam, to); }
   lines.push([root, 1]);
   // hedges: thick around the large steps, thin further down
   lines.sort((a, b) => b[0].depth - a[0].depth);
   for (const [node, fade] of lines) {
     if (outside(node, cam, box)) continue;
-    const level = node.depth - focus.depth;
     trace(g, node.polygon, to);
     g.globalAlpha = fade;
-    g.strokeStyle = safe ? '#12303a' : '#1f3310';
-    g.lineWidth = level <= 1 ? 4.5 : level === 2 ? 2.2 : 1.1;
+    g.strokeStyle = safe ? HEDGE_SAFE : HEDGE;
+    g.lineWidth = hedge(level(node), cam.k * root.box[2]);
     g.stroke();
   }
+  // inside the circle only, so the outline stays as crisp as it was
+  g.save(); trace(g, root.polygon, to); g.clip();
+  for (const [node, left, fade] of woods) { g.globalAlpha = fade; plantTrees(g, node, left, cam, to, safe); }
+  g.restore();
   g.globalAlpha = 1;
 
   // the rest of the product stays in sight, under a haze
@@ -196,7 +281,7 @@ export function drawLandscape(g, view) {
     trace(g, node.polygon, to);
     g.rect(box.x, box.y, box.w, box.h);
     g.globalAlpha = alpha;
-    g.fillStyle = 'rgba(238,242,231,.8)';
+    g.fillStyle = 'rgba(244,246,238,.82)';
     g.fill('evenodd');
     g.globalAlpha = 1;
   }
@@ -254,10 +339,13 @@ function labels(g, view, standing, to) {
       const only = !text.name || lines.length > 3 || Math.hypot(w / 2, h / 2) > room;
       if (only && size > 11.5) continue;
       if (only && room < 17) break;
-      g.strokeStyle = 'rgba(250,251,244,.74)'; g.fillStyle = '#131a0b'; g.lineWidth = size * 0.28;
+      // a patch in the colour of the field, as in 2022, so the rows do not run through the letters
+      const light = bright(node.tint) < 0.19;
+      g.strokeStyle = node.tint; g.fillStyle = light ? '#fff6dd' : '#141c03'; g.lineWidth = size * 0.55;
       const rows = only ? [] : lines, top = y - (rows.length * step + size * 0.25) / 2;
       g.shadowBlur = 0;
-      rows.forEach((l, i) => { g.strokeText(l, x, top + i * step); g.fillText(l, x, top + i * step); });
+      rows.forEach((l, i) => g.strokeText(l, x, top + i * step));
+      rows.forEach((l, i) => g.fillText(l, x, top + i * step));
       g.font = `480 ${only ? 11.5 : size * 0.9}px ${FONT}`;
       const yy = only ? y : top + rows.length * step + size * 0.1;
       g.strokeText(text.share, x, yy); g.fillText(text.share, x, yy);
@@ -265,4 +353,14 @@ function labels(g, view, standing, to) {
     }
   }
   g.globalAlpha = 1;
+}
+
+/** A small field for the legend. */
+export function swatch(g, theme, size, safe) {
+  const p = [[0, 0], [1, 0], [1, 1], [0, 1]], node = { polygon: p, middle: [0.5, 0.5], room: 0.62, box: [0, 0, 1, 1], seed: 4, angle: -0.5, area: 1 }, to = ([x, y]) => [x * size, y * size];
+  const base = safe ? colour(0.55, theme, true) : THEMES[theme].solid;
+  g.fade = 1; g.weave = [[1, 1]];
+  trace(g, p, to); g.fillStyle = base; g.fill();
+  field(g, { node, base, heavy: 0.6, theme, solid: true, line: 0, safe }, { k: 1 }, to);
+  if (THEMES[theme].ground === 'air') { trace(g, p, to); node.room = 0.8; clouds(g, node, 1, { k: size }, to); }
 }

@@ -1,8 +1,8 @@
 import { find, path, toTable } from './tree.js';
 import { plant, open } from './layout.js';
-import { drawLandscape, drawHover, project, unproject } from './draw.js';
+import { drawLandscape, drawHover, project, unproject, swatch, ringMiddle } from './draw.js';
 import { colour, weight, THEMES } from './colour.js';
-import { sign, SIGNS, draw, texture } from './terrain.js';
+import { sign, SIGNS, draw } from './terrain.js';
 import { SETS, IMPACTS, BASES, classic, food, meal, foods, totals, own, explain, impactOf } from './data.js';
 import { polygonContains } from '../vendor/voronoi.js';
 import { $, el, calm, narrow, say, store } from './page.js';
@@ -60,7 +60,7 @@ async function show({ keep = false, push = true, wrong } = {}) {
   lands = made.map(([id, root], i) => (root?.value > 0 ? { id, i, root } : null)).filter(Boolean).map(({ id, i, root }) => {
     plant(root, Math.sqrt(root.value / max));
     const old = before.get(id), l = { id, i, root, focus: root, missing: false, reveal: new Map(), haze: [], cam: null, box: null };
-    if (old?.cam && old.box && !old.focus.depth) { l.cam = { x: 0, y: 0, k: (old.cam.k * old.root.box[2]) / root.box[2] }; l.box = old.box; }
+    if (old?.cam && old.box && !old.focus.depth) { const k = (old.cam.k * old.root.box[2]) / root.box[2]; l.cam = { x: 0, y: (old.cam.y * old.cam.k) / k, k }; l.box = old.box; }
     else if (first || !before.size || !old) l.fresh = true;
     return l;
   });
@@ -93,7 +93,7 @@ function targets(all = boxes()) {
   const together = Math.min(...lands.map((l, i) => (l.missing ? Infinity : fit(l.focus, all[i] ?? some))));
   return lands.map((l, i) => {
     const [x0, y0, x1, y1] = l.focus.box;
-    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, k: l.missing ? fit(l.focus, all[i] ?? some) : together };
+    return { x: (x0 + x1) / 2, y: l.focus.depth ? (y0 + y1) / 2 : ringMiddle(l.root), k: l.missing ? fit(l.focus, all[i] ?? some) : together };
   });
 }
 // The smooth path of Van Wijk and Nuij: out a little, across, and in again.
@@ -210,16 +210,16 @@ function under(ev) {
   if (!l?.shown) return null;
   const q = unproject(l.cam, l.box, p), node = l.shown.find((n) => polygonContains(n.polygon, q));
   if (node) return { land: l, node, inside: within(node, l.focus) && node !== l.focus, p };
-  return !l.focus.depth && l.root.box[2] < 0.995 && Math.hypot(...q) < 1 ? { land: l, forest: true, p } : null;
+  return !l.focus.depth && l.root.box[2] < 0.995 && Math.hypot(q[0], q[1] - ringMiddle(l.root)) < 1 ? { land: l, ring: true, p } : null;
 }
 function tip(hit) {
   const t = $('tip');
   t.hidden = !hit || !hit.p;
   if (t.hidden) return;
   const { node, land, p } = hit, w = $('stage').clientWidth, h = $('stage').clientHeight, line = (...x) => el('span', {}, ...x);
-  if (hit.forest) {
+  if (hit.ring) {
     const top = most(lands.map((l) => l.root)), less = top.value - land.root.value;
-    t.replaceChildren(el('strong', {}, 'Forest'), `${amount(less, unitOf(land.root), top.value)} less than ${brief(top.short, 40)}`, line('That is what this one saves.'));
+    t.replaceChildren(el('strong', {}, `${percent(1 - land.root.value / top.value)} less`), `${amount(less, unitOf(land.root), top.value)} less than ${brief(top.short, 40)}`, line('The dashed ring has the size of the heaviest one.'));
   } else {
     const words = explain(node), others = lands.length > 1 ? lands.map((l) => find(l.root, node.key)) : [], shown = others.filter(Boolean).length > 1;
     t.replaceChildren(el('strong', {}, node.short),
@@ -242,7 +242,7 @@ canvas.addEventListener('pointermove', (ev) => {
 canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; paint(false); } tip(); lit(); });
 canvas.addEventListener('click', (ev) => {
   const hit = under(ev), l = hit?.land;
-  if (!hit || hit.forest) { if (hit?.forest) return tip(hit); return up(); }
+  if (!hit || hit.ring) { if (hit?.ring) return tip(hit); return up(); }
   if (state.set !== 'meal') active = lands.indexOf(l); else if (l.i !== active) { active = l.i; controls(); }
   if (!hit.inside) return up();
   let node = hit.node;
@@ -372,8 +372,7 @@ function picture(name, ground) {
   if (!pictures.has(key)) {
     const c = el('canvas', { width: 52, height: 52 }), x = c.getContext('2d');
     x.beginPath(); x.roundRect?.(1, 1, 50, 50, 9); if (!x.roundRect) x.rect(1, 1, 50, 50); x.clip();
-    x.fillStyle = ground ? (name === 'forest' ? '#2b5f3f' : THEMES[ground].solid) : '#c9d3a2'; x.fillRect(0, 0, 52, 52);
-    if (ground) { const p = x.createPattern(texture(name), 'repeat'); p.setTransform(new DOMMatrix().scale(name === 'scorched' || name === 'quarry' ? 0.55 : 0.5)); x.fillStyle = p; x.fillRect(0, 0, 52, 52); } else draw(x, name, 26, 26, 21, 4);
+    if (ground) { x.scale(2, 2); swatch(x, ground, 26, state.safe); } else { x.fillStyle = '#d5d98f'; x.fillRect(0, 0, 52, 52); draw(x, name, 26, 26, name === 'animal' ? 26 : 21, { seed: 5 }); }
     pictures.set(key, c.toDataURL());
   }
   return el('img', { src: pictures.get(key), alt: '', width: 22, height: 22 });
@@ -384,7 +383,6 @@ function legend() {
   $('scale').hidden = side;
   $('stretch').hidden = side;
   if (side) for (const [, t] of Object.entries(THEMES)) items.push([picture(t.ground, Object.keys(THEMES).find((k) => THEMES[k] === t)), t.name]);
-  if (!state.at && lands.some((l) => l.box && l.root.box[2] < 0.995)) items.push([picture('forest', 'land'), 'Saved against the heaviest']);
   const seen = new Map();
   for (const n of shown) { const s = sign(n); if (s && n.area * 1e5 > 20) seen.set(s, (seen.get(s) ?? 0) + n.area); }
   for (const [s] of [...seen].sort((a, b) => b[1] - a[1]).slice(0, side ? 3 : 6)) items.push([picture(s), SIGNS[s]]);
@@ -511,7 +509,7 @@ function saveImage() {
   if (!lands.length) return say('There is nothing in view yet.');
   const w = 1600, each = (w - 80) / lands.length, h = Math.round(Math.min(1000, each * 0.95 + 270)), low = h - 1000, c = el('canvas', { width: w * 2, height: h * 2 }), x = c.getContext('2d');
   x.scale(2, 2); x.density = 2;
-  x.fillStyle = '#eef2e7'; x.fillRect(0, 0, w, h);
+  x.fillStyle = '#f4f6ee'; x.fillRect(0, 0, w, h);
   const font = (heavy, s) => { x.font = `${heavy} ${s}px "Work Sans Variable", system-ui, sans-serif`; };
   const all = lands.map((_, i) => ({ x: 40 + i * each + 10, y: 124, w: each - 20, h: 730 + low })), cams = targets(all), top = most(lands.map((l) => l.focus));
   lands.forEach((l, i) => {
@@ -548,7 +546,7 @@ $('about-box').addEventListener('click', (e) => { if (e.target === $('about-box'
 /* ---------- a short flight for newcomers ---------- */
 const TOUR = [
   { text: () => 'You are looking at two bars of chocolate from the air. Every field is one step in making them.', do: () => goTo('', { travel: false }) },
-  { text: () => 'The larger a field, the more it adds to climate change. Light steps are green. Heavy ones are scorched. The forest around the second bar is what it saves against the first.', do: () => goTo('', { travel: false }) },
+  { text: () => 'The larger a field, the more it adds to climate change. Light steps are green, heavy ones turn yellow and then brown. The dashed ring around the second bar has the size of the first.', do: () => goTo('', { travel: false }) },
   { text: () => `Click a field to fly in and see what is behind it. We are now inside the largest one: ${lower(lands[0].focus.short)}, a paste of ground cocoa beans.`, do: () => goTo(lands[0].root.children[0].key) },
   { text: () => 'Keep going and you find the cause. For cocoa from Indonesia it is mostly forest that was cut down.', do: () => { let n = lands[0].focus; for (let i = 0; i < 2 && n.children[0].children.length; i++) n = n.children[0]; goTo(n.key); } },
   { text: () => 'Press Esc or use the path to fly back. Curious about your own dinner? Put it together under “Your meal”.', do: () => goTo('') },

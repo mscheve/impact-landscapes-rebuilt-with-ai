@@ -1,6 +1,6 @@
 @font-face { font-family: 'Work Sans Variable'; src: url(../fonts/work-sans-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
 @font-face { font-family: 'Work Sans Variable'; src: url(../fonts/work-sans-latin-ext-wght-normal.woff2) format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+2070-209F, U+20A0-20AB; }
-:root { --paper: #eef2e7; --sheet: #fafbf6; --ink: #1c2612; --soft: #56624a; --line: #cfd8c2; --hedge: #2f4a17; --wheat: #e0bd3a; font: 16px/1.45 'Work Sans Variable', 'Work Sans', system-ui, sans-serif; color: var(--ink); background: var(--paper); }
+:root { --paper: #f4f6ee; --sheet: #fafbf6; --ink: #1c2612; --soft: #56624a; --line: #cfd8c2; --hedge: #2f4a17; --wheat: #e0bd3a; font: 16px/1.45 'Work Sans Variable', 'Work Sans', system-ui, sans-serif; color: var(--ink); background: var(--paper); }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -170,7 +170,7 @@ main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap:
 .about-box h3 { margin: 20px 0 4px; font-size: 1.06rem; font-weight: 640; }
 .about-box p, .about-box ul { margin: 0 0 8px; } .about-box ul { padding-left: 1.2em; } .about-box li { margin-bottom: 4px; }
 .about-box .off { position: sticky; top: 0; float: right; font-size: 1.6rem; padding: 6px 12px; background: var(--sheet); }
-.about-box table { border-collapse: collapse; margin: 8px 0 12px; font-size: .92rem; } .about-box th, .about-box td { border: 1px solid var(--line); padding: 5px 11px; text-align: left; } .about-box th { font-weight: 600; background: #eef2e7; }
+.about-box table { border-collapse: collapse; margin: 8px 0 12px; font-size: .92rem; } .about-box th, .about-box td { border: 1px solid var(--line); padding: 5px 11px; text-align: left; } .about-box th { font-weight: 600; background: #f4f6ee; }
 footer { padding: 6px 24px 14px; font-size: .82rem; color: var(--soft); }
 footer p { margin: 0; }
 .noscript { padding: 0 24px; }

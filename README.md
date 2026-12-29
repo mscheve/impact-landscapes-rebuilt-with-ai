@@ -1,6 +1,6 @@
 # Impact Landscapes, rebuilt with AI
 
-See from the air what your food does to the planet. Every product is a landscape, and every field is one step in making it. The larger the field, the larger its share of the impact. Forest is what a product saves against the heaviest one next to it. Click a field to fly in and see what that step is made of.
+See from the air what your food does to the planet. Every product is a landscape, and every field is one step in making it. The larger and browner the field, the larger its share of the impact. Click a field to fly in and see what that step is made of.
 
 **Live:** https://mscheve.github.io/impact-landscapes-rebuilt-with-ai/
 
@@ -10,23 +10,24 @@ In 2022 Martijn Scheve built [Impact Landscapes](https://mscheve.github.io/Impac
 
 ## How to read it
 
-Each kind of harm has its own kind of ground, so you can tell from the picture what is being counted.
+A light step is a green field. Heavier ones turn yellow and then brown, in the colours of 2022. A lighter product sits in a dashed ring that has the size of the heaviest one next to it.
+
+Each kind of harm also has its own kind of land, so you can tell from the picture what is being counted.
 
 ![Two lasagnas next to each other. Each is divided into climate, water, land, air, raw materials and health, every one with its own kind of ground](pics/kinds-of-harm.jpg)
 
 | Ground | Harm |
 |:--|:--|
-| Scorched, cracked earth | Climate change, ozone layer |
+| Parched grain | Climate change, ozone layer |
 | Water | Water scarcity, algae in fresh water and in the sea, poison in fresh water |
 | Ploughed land | Land use, acid rain, too much nitrogen on land |
-| Smog | Fine dust, summer smog |
+| Fields under smog | Fine dust, summer smog |
 | Quarry | Fossil energy, metals and minerals |
-| Poisoned ground | Substances harmful to people, radiation |
-| Forest | Not harm, but what is saved against the heaviest product in view |
+| Purple heather with bare patches | Substances harmful to people, radiation |
 
-In 2022 the heavy fields were brown and looked like earth, while land use was also one of the things you could measure. An early version drew water around the smaller circles, which looked like water use. Both are solved by giving every kind of harm one ground and using forest for what is saved.
+In 2022 the heavy fields were brown and looked like earth, while land use was also one of the things you could measure. An early version drew water around the smaller circles, which looked like water use. Now water only appears where water is counted, and ploughed soil where land is. Climate keeps its brown, but as a grain field that dried out.
 
-Small signs show what happens on a field: livestock, orchards, cleared forest, fishing, factories, power lines, roads, chemicals, packaging, shops and kitchens. They follow from the name of the step and are there to help you find your way. They are not data.
+What stands on a field shows what happens there: farms with cows, pigs, chickens or sheep, orchards, cleared forest, fishing, factories, power lines, roads, chemicals, packaging, shops and kitchens. It follows from the name of the step and is there to help you find your way. It is not data.
 
 **Only climate can be counted in CO₂ equivalents.** Water is counted in cubic metres, land in points, fine dust in cases of disease. "All kinds of harm, side by side" puts them in one landscape by comparing each with what an average person in the world causes in a year, and then weighing it as the European Commission does in its Environmental Footprint (EF 3.1). A person's whole year is a million points. How heavily each kind weighs is a choice made by experts, not a measurement.
 
@@ -44,8 +45,8 @@ The first six rows are points the 2022 thesis itself lists as not finished.
 | Cost next to impact | Not possible | Still not possible, there is no data for it |
 | Data | 11 products | The same 11, plus 2,451 foods |
 | Kinds of harm | Climate | 16, apart or side by side in one landscape |
-| What the ground means | Green to brown, whatever is measured | A ground of its own for each kind of harm |
-| What a product saves | An empty ring | Forest |
+| What the ground means | Green to brown | Green to brown for climate, and land of its own for every other kind of harm |
+| Fields | Flat colour with rows | The same colours and thick hedges, with rows along the longest side, headlands, trees, farms, animals and roads |
 | Your own meal | Not possible | Build it in grams, copy it, change one thing and compare |
 | A fair comparison | Per product | Also per 100 grams of protein or per 1,000 kilocalories |
 | Alternatives | None | Lighter foods of the same kind, and where a food stands among all others |
