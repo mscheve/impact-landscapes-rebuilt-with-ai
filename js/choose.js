@@ -26,17 +26,16 @@ export const readMeals = (text) => text.split('|').slice(0, MOST).map((m) => {
 export function bars(app) {
   const { state } = app, bar = $('choose');
 
-  const impactSelect = () => el('label', { className: 'field' }, el('span', {}, 'Harm'),
-    el('select', { id: 'impact', onchange: (e) => { state.impact = e.target.value; app.show({ keep: true }); } },
-      el('option', { value: 'all' }, `${ALL.name}, side by side`), ...FAMILIES.map(([theme, name]) => el('optgroup', { label: name }, ...IMPACTS.filter((x) => x.theme === theme).map((x) => el('option', { value: x.id }, x.name))))));
-
-  // finer choices live under the settings
+  // these choices live under the settings
+  $('impact').append(el('option', { value: 'all' }, `${ALL.name}, side by side`), ...FAMILIES.map(([theme, name]) => el('optgroup', { label: name }, ...IMPACTS.filter((x) => x.theme === theme).map((x) => el('option', { value: x.id }, x.name)))));
+  $('impact').onchange = (e) => { state.impact = e.target.value; app.show({ keep: true }); };
   $('per').append(...Object.entries(BASES).map(([id, b]) => el('option', { value: id }, b.name)));
   $('per').onchange = (e) => { state.per = e.target.value; app.show({ keep: true }); };
   for (const b of document.querySelectorAll('[data-cut]')) b.onclick = () => { state.cut = b.dataset.cut; app.show(); };
 
   function tabs() {
-    for (const x of document.querySelectorAll('[data-only]')) x.hidden = x.dataset.only !== state.set;
+    for (const x of document.querySelectorAll('[data-only]')) x.hidden = !x.dataset.only.split(' ').includes(state.set);
+    $('impact').value = state.impact;
     const kinds = [['foods', 'Foods'], ['meal', 'Your meal'], ['own', 'Your data']], now = SETS[state.set] ? 'classic' : state.set;
     if (!$('sets').children.length) $('sets').append(...kinds.map(([id, name]) => el('button', { type: 'button', data: { id }, onclick: () => app.choose(id) }, name)));
     for (const b of $('sets').children) b.setAttribute('aria-pressed', String(b.dataset.id === now));
@@ -58,9 +57,8 @@ export function bars(app) {
   async function foodBar() {
     if (bar.dataset.kind !== 'foods') {
       bar.dataset.kind = 'foods';
-      bar.replaceChildren(searchBox('Search 2,451 foods', (code) => app.add(code)), impactSelect());
+      bar.replaceChildren(searchBox('Search 2,451 foods', (code) => app.add(code)));
     }
-    $('impact').value = state.impact;
     $('per').value = state.per;
     document.querySelectorAll('[data-cut]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cut === state.cut)));
     const index = await foods();
@@ -75,7 +73,7 @@ export function bars(app) {
     const index = await foods();
     if (state.set !== 'meal') return;
     const m = state.meals[app.active], shape = JSON.stringify([app.active, state.meals.map((x) => [x.name, x.parts.map((p) => p[0])]), narrow.matches]);
-    if (bar.dataset.kind === 'meal' && shape === mealShape) { $('impact').value = state.impact; weigh(); return; }
+    if (bar.dataset.kind === 'meal' && shape === mealShape) { weigh(); return; }
     bar.dataset.kind = 'meal';
     mealShape = shape;
     const redraw = () => app.show({ keep: true }), focusOn = (sel) => requestAnimationFrame(() => bar.querySelector(sel)?.focus());
@@ -92,8 +90,7 @@ export function bars(app) {
         el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${name}`, onclick: () => { m.parts.splice(i, 1); redraw(); focusOn('#seek'); } }, '×'));
     });
     const add = (code) => { const has = m.parts.find((p) => p[0] === code); if (!has) m.parts.push([code, 100]); redraw(); requestAnimationFrame(() => setTimeout(() => { const box = bar.querySelectorAll('.part input'); const at = m.parts.findIndex((p) => p[0] === code); box[at]?.focus(); box[at]?.select(); }, 60)); };
-    bar.replaceChildren(meals, impactSelect(), el('ul', { className: 'parts', 'aria-label': `What is in ${m.name}` }, ...parts, el('li', { className: 'adder' }, searchBox('Add a food', add)), el('li', { className: 'hint', id: 'weigh' })));
-    $('impact').value = state.impact;
+    bar.replaceChildren(meals, el('ul', { className: 'parts', 'aria-label': `What is in ${m.name}` }, ...parts, el('li', { className: 'adder' }, searchBox('Add a food', add)), el('li', { className: 'hint', id: 'weigh' })));
     weigh();
   }
   const weigh = () => { const m = state.meals[app.active], g = m.parts.reduce((s, p) => s + p[1], 0); if ($('weigh')) $('weigh').textContent = m.parts.length ? `${Math.round(g).toLocaleString('en')} g in total` : 'Add what is on your plate, with the grams.'; };

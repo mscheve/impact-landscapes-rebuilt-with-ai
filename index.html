@@ -19,9 +19,9 @@
 <header class="top">
   <h1>Impact Landscapes</h1>
   <nav id="sets" class="tabs" aria-label="Choose what to look at"></nav>
+  <section class="choose" id="choose" aria-label="Choose what is in view"></section>
   <button type="button" id="gear" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Settings<span> and help</span></button>
 </header>
-<section class="choose" id="choose" aria-label="Choose what is in view"></section>
 <main>
   <div class="view">
     <nav id="route" class="route" aria-label="Where you are"></nav>
@@ -67,6 +67,7 @@
     <button type="button" class="off" data-close aria-label="Close">×</button>
   </div>
   <section id="settings" class="page options" role="tabpanel" aria-labelledby="tab-settings">
+    <div class="field" data-only="foods meal"><label for="impact">Kind of harm</label><select id="impact"></select><small>All 16 in one landscape, or one by itself, such as climate or water.</small></div>
     <div class="field" data-only="foods"><label for="per">Count</label><select id="per"></select><small>A kilo of cheese and a kilo of milk are not the same meal. Protein or calories compare more fairly.</small></div>
     <div class="field" data-only="foods"><span>Split by</span><div class="either" role="group" aria-label="Split by"><button type="button" data-cut="ingredients">Ingredients</button><button type="button" data-cut="journey">Farm to fork</button></div><small>See what a food is made of, or the way it travels from the farm to your plate.</small></div>
     <label class="tick" id="stretch"><input type="checkbox" id="relative"><span>Colour by what is in view<small>Compares the fields you see with each other, instead of with the whole.</small></span></label>
@@ -78,7 +79,7 @@
     <h3>Reading the land</h3>
     <ul>
       <li><b>Size</b> is the share. The larger a field, the more of the harm comes from that step.</li>
-      <li><b>Ground</b> is the kind of harm: grain for climate, a lake for water, ploughed soil for land. If you look at climate alone, a light step is green and a heavy one brown.</li>
+      <li><b>Ground</b> is the kind of harm: grain for climate, a lake for water, ploughed soil for land. You can pick one kind of harm under Settings. For climate alone, a light step is green and a heavy one brown.</li>
       <li><b>What stands on it</b> shows what kind of step it is, such as livestock or a factory.</li>
       <li><b>The dashed ring</b> around a lighter product has the size of the heaviest one in view.</li>
     </ul>
@@ -105,7 +106,10 @@
     <h3>How points are worked out</h3>
     <p>Kilos of CO₂, litres of water and square metres of land cannot be added up. So every kind of harm goes through the same three steps. This is the climate part of a kilo of lasagna with meat:</p>
     <ol id="sum" class="sum"></ol>
-    <p>All 16 kinds of harm go through this and are then added up. This is the method of the European Commission, called the Environmental Footprint (EF 3.1).</p>
+    <p>All 16 kinds of harm go through this and are then added up.</p>
+    <h3>Who came up with this?</h3>
+    <p>Not this page. It is the environmental score of the European Commission, called the Environmental Footprint (EF 3.1). Agribalyse, where the figures come from, gives that score for every food.</p>
+    <p>This page works the score out again for each kind of harm, so you can fly into it. For 2,446 of the 2,451 foods that comes within 1% of the score Agribalyse gives. The unit is smaller, to get round numbers: 0.66 millipoints there are 660 points here. The comparison with days and hours was added here.</p>
     <details><summary>How heavily each kind of harm counts</summary><table id="weights"></table><p>The grouping in six colours was made for this page.</p></details>
     <h3>What points do not tell you</h3>
     <ul>
