@@ -27,6 +27,8 @@ Each kind of harm also has its own kind of land, so you can tell from the pictur
 
 In 2022 the heavy fields were brown and looked like earth, while land use was also one of the things you could measure. An early version drew water around the smaller circles, which looked like water use. Now water only appears where water is counted, and ploughed soil where land is. Climate keeps its brown, but as a grain field that dried out.
 
+The numbered circles above the landscapes show where you are, as they did in 2022. Click a field and it joins the route with its name. Click an earlier step to go back, or a higher number to see more layers at once. If one of the products does not have the step you clicked, it turns grey: it is not part of that comparison. The products of 2022 are still there, under "Examples from 2022" at the bottom of the page.
+
 What stands on a field shows what happens there: farms with cows, pigs, chickens or sheep, orchards, cleared forest, fishing, factories, power lines, roads, chemicals, packaging, shops and kitchens. It follows from the name of the step and is there to help you find your way. It is not data.
 
 **Only climate can be counted in CO₂ equivalents.** Water is counted in cubic metres, land in points, fine dust in cases of disease. "All kinds of harm, side by side" puts them in one landscape by comparing each with what an average person in the world causes in a year, and then weighing it as the European Commission does in its Environmental Footprint (EF 3.1). A person's whole year is a million points. How heavily each kind weighs is a choice made by experts, not a measurement.
@@ -47,6 +49,8 @@ The first six rows are points the 2022 thesis itself lists as not finished.
 | Kinds of harm | Climate | 16, apart or side by side in one landscape |
 | What the ground means | Green to brown | Green to brown for climate, and land of its own for every other kind of harm |
 | Fields | Flat colour with rows | The same colours and thick hedges, with rows along the longest side, headlands, trees, farms, animals and roads |
+| Where you are | Numbered circles that choose how deep you look | The same circles as a route. Every step you took has its name and takes you back, the numbers after it show more layers |
+| A product without the step you click | Stays as it is | Turns grey and says what it does not have |
 | Your own meal | Not possible | Build it in grams, copy it, change one thing and compare |
 | A fair comparison | Per product | Also per 100 grams of protein or per 1,000 kilocalories |
 | Alternatives | None | Lighter foods of the same kind, and where a food stands among all others |

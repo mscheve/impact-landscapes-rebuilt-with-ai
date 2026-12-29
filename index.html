@@ -19,14 +19,21 @@
 <header class="top">
   <h1>Impact Landscapes</h1>
   <nav id="sets" class="tabs" aria-label="Choose what to look at"></nav>
-  <div class="tools">
-    <button data-do="tour" type="button">How it works</button>
-    <button data-do="about" type="button" class="wide">About the figures</button>
+  <button data-do="tour" type="button" class="plain help">How it works</button>
+  <div class="settings">
+    <button type="button" id="gear" aria-expanded="false" aria-controls="options"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Settings</button>
+    <div id="options" class="options" hidden>
+      <label class="field" data-only="foods"><span>Count</span><select id="per"></select></label>
+      <div class="field" data-only="foods"><span>Split by</span><div class="either" role="group" aria-label="Split by"><button type="button" data-cut="ingredients">Ingredients</button><button type="button" data-cut="journey">Farm to fork</button></div></div>
+      <label class="tick" id="stretch"><input type="checkbox" id="relative"> Colour by what is in view</label>
+      <label class="tick"><input type="checkbox" id="safe"> Colour-blind safe</label>
+    </div>
   </div>
 </header>
 <section class="choose" id="choose" aria-label="Choose what is in view"></section>
 <main>
   <div class="view">
+    <nav id="route" class="route" aria-label="Where you are"></nav>
     <div id="heads" class="heads"></div>
     <div id="stage" class="stage">
       <canvas id="land" aria-hidden="true"></canvas>
@@ -39,25 +46,17 @@
         <canvas id="ramp" width="640" height="36" aria-hidden="true"></canvas>
         <ol class="ticks"><li style="left:14.1%">1%</li><li style="left:31.6%">5%</li><li style="left:54.8%">15%</li><li style="left:77.5%">30%</li><li style="left:100%">50%+</li></ol>
       </div>
-      <fieldset class="detail"><legend>Layers in view</legend>
-        <button type="button" id="less" aria-label="Show fewer layers">−</button><output id="layers" aria-live="polite">1</output><button type="button" id="more" aria-label="Show more layers">+</button>
-      </fieldset>
-      <div class="switches">
-        <label id="stretch" title="Compares the fields in view with each other instead of with the whole"><input type="checkbox" id="relative"> Compare only what is in view</label>
-        <label><input type="checkbox" id="safe"> Colour-blind safe</label>
-      </div>
       <ul id="key" class="key" aria-label="What you see on the land"></ul>
     </div>
   </div>
   <aside class="panel" aria-label="What you are looking at">
-    <nav id="trail" class="trail" aria-label="Where you are"></nav>
     <p id="story" class="story" aria-live="polite"></p>
     <p id="gap" class="aside"></p>
     <p id="drive" class="aside"></p>
-    <button type="button" id="follow" class="follow"></button>
     <ul id="rows" class="rows"></ul>
+    <button type="button" id="rest" class="plain" hidden></button>
     <p id="about" class="about"></p>
-    <section id="extras" class="extras"></section>
+    <details id="more" class="extras"><summary>Compared with other foods</summary><div id="extras"></div></details>
     <div id="takeaway" class="takeaway">
       <button data-do="share" type="button">Share this view</button>
       <button data-do="image" type="button">Save image</button>
@@ -66,10 +65,10 @@
   </aside>
 </main>
 <footer>
-  <p class="slim"><button data-do="about" type="button" class="plain">About the figures</button></p>
   <p>Built in 2026 with Claude, after Martijn Scheve’s <a href="https://mscheve.github.io/ImpactLandscapes/">2022 original</a>.
   Data: ADEME, Agribalyse 3.0.1 and 3.2.
   <a href="https://github.com/mscheve/impact-landscapes-rebuilt-with-ai">Code and method</a></p>
+  <p><button data-do="tour" type="button" class="plain small">How it works</button> <button data-do="about" type="button" class="plain">About the figures</button> <button data-do="examples" type="button" class="plain">Examples from 2022</button></p>
 </footer>
 <dialog id="about-box" class="about-box" aria-labelledby="about-title">
   <button type="button" class="off" data-close aria-label="Close">×</button>

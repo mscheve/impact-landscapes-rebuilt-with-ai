@@ -1,6 +1,6 @@
 import { find, path, toTable } from './tree.js';
 import { plant, open } from './layout.js';
-import { drawLandscape, drawHover, project, unproject, swatch, ringMiddle } from './draw.js';
+import { PAPER, drawLandscape, drawHover, project, unproject, swatch, ringMiddle } from './draw.js';
 import { colour, weight, THEMES } from './colour.js';
 import { sign, SIGNS, draw } from './terrain.js';
 import { SETS, IMPACTS, BASES, classic, food, meal, foods, totals, own, explain, impactOf } from './data.js';
@@ -118,7 +118,7 @@ const isOpen = (n, focus) => within(focus, n) || (within(n, focus) && n.depth < 
 
 /** fly: move there instead of being there. travel: the person went somewhere, so the back button should lead back. */
 function goTo(key, { fly = true, push = true, travel = true } = {}) {
-  if (!lands.length) { cancelAnimationFrame(flight); flight = null; state.at = ''; paint(); panel(); legend(); remember(push, travel); return; }
+  if (!lands.length) { cancelAnimationFrame(flight); flight = null; state.at = ''; paint(); panel(); legend(); roadmap(); remember(push, travel); return; }
   const before = lands.map((l) => l.focus);
   if (!lands.some((l) => { const n = find(l.root, key); return n && (n.children.length || !n.depth); })) key = nearest(key);
   state.at = key;
@@ -150,6 +150,7 @@ function goTo(key, { fly = true, push = true, travel = true } = {}) {
     l.fades = fades;
     l.hazes = [...new Set([before[i], l.focus])].filter((n) => n.depth).map((n) => [n, l.haze.find((h) => h[0] === n)?.[1] ?? 0, n === l.focus ? 1 : 0]);
     l.k0 = l.cam.k;
+    l.gray0 = l.gray ?? 0;
   });
   const moves = lands.some((l) => l.start && l.goal && Math.abs(l.start.x - l.goal.x) + Math.abs(l.start.w - l.goal.w) > 2);
   const time = jump ? 0 : Math.min(1500, (moves ? 520 : 420) + 560 * Math.max(...lands.map((l) => l.way.length)));
@@ -163,6 +164,7 @@ function goTo(key, { fly = true, push = true, travel = true } = {}) {
       l.box = l.goal && l.start ? { x: mix(l.start.x, l.goal.x), y: 0, w: mix(l.start.w, l.goal.w), h: l.goal.h } : l.goal;
       l.reveal = new Map([...l.fades].map(([n, [a, b]]) => [n, mix(a, b)]));
       l.haze = l.hazes.map(([n, a, b]) => [n, mix(a, b)]);
+      l.gray = mix(l.gray0, l.missing ? 1 : 0);
       l.weave = t === 1 ? null : [[l.k0, 1 - e], [to[i].k, e]];
     });
     flight = t < 1 ? requestAnimationFrame(step) : null;
@@ -172,7 +174,7 @@ function goTo(key, { fly = true, push = true, travel = true } = {}) {
   cancelAnimationFrame(flight);
   jump ? step(0) : (flight = requestAnimationFrame(step));
   remember(push, travel);
-  heads(); panel(); layerButtons();
+  heads(); panel(); roadmap();
 }
 const nearest = (key) => { while (key) { key = key.slice(0, key.lastIndexOf('/')); if (lands.some((l) => find(l.root, key)?.children.length)) return key; } return ''; };
 
@@ -186,8 +188,11 @@ function size() {
   if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
   g.density = d;
 }
+/** The step that was chosen, for the products that do not have it. */
+const wanted = () => lands.find((l) => !l.missing)?.focus.short ?? 'such step';
 const viewOf = (l, box = l.box) => ({
-  root: l.root, focus: l.focus, cam: l.cam, box, safe: state.safe, theme: impact().theme, reference: reference(), haze: l.haze, weave: l.weave,
+  root: l.root, focus: l.focus, cam: l.cam, box, safe: state.safe, theme: impact().theme, reference: reference(), haze: l.haze, weave: l.weave, gray: l.gray,
+  note: l.missing ? `No ${lower(brief(wanted(), 30))}` : '',
   reveal: (n) => l.reveal.get(n) ?? 0,
   label: (n) => ({ name: labelOf(n), share: percent(n.value / l.focus.value) }),
 });
@@ -261,16 +266,16 @@ function heads() {
   const shown = lands.filter((l) => !l.missing), top = shown.length ? most(shown.map((l) => l.focus)) : null, many = lands.length > 1;
   $('heads').replaceChildren(...lands.map((l, i) => {
     const less = top ? 1 - l.focus.value / top.value : 0, step = state.at && !l.missing ? labelOf(l.focus) : null;
-    const line = l.missing ? [`No “${brief(current().focus.short)}” here`]
+    const line = l.missing ? [`No ${lower(brief(wanted(), 34))} in this one`]
       : [step ? `${step}: ` : null, el('b', {}, figure(l.focus, l.root, top)), many ? (less < 0.005 ? (shown.length > 1 ? ', the most' : '') : `, ${percent(less)} less`) : null];
-    const off = state.set === 'foods' && !narrow.matches ? el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${l.root.short}`, onclick: () => { toggle(l.id); $('seek')?.focus(); } }, '×') : null;
-    const inner = [el('h2', { title: l.root.short }, many ? el('span', { className: 'tag' }, LETTERS[l.i]) : null, nameOf(l), off), el('p', {}, ...line)];
-    if (!narrow.matches || !many) return el('div', {}, ...inner);
+    const off = state.set === 'foods' ? el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${l.root.short}`, onclick: () => { toggle(l.id); $('seek')?.focus(); } }, '×') : null;
+    const inner = [el('h2', { title: l.root.short }, many ? el('span', { className: 'tag' }, LETTERS[l.i]) : null, nameOf(l), narrow.matches && many ? null : off), el('p', {}, ...line)];
+    if (!narrow.matches || !many) return el('div', { className: l.missing ? 'out' : '' }, ...inner);
     // on a phone one landscape is in view, so the others get a small one of their own, at the same scale
     const c = el('canvas', { width: 120, height: 120, 'aria-hidden': 'true' }), x = c.getContext('2d');
     x.scale(2, 2);
-    if (l.root.open) drawLandscape(x, { ...viewOf(l, { x: 0, y: 0, w: 60, h: 60 }), focus: l.root, cam: { x: 0, y: 0, k: 27 }, label: null, haze: [], weave: null, reveal: (n) => (n === l.root ? 1 : 0) });
-    return el('button', { type: 'button', 'aria-pressed': String(l === current()), onclick: () => { active = state.set === 'meal' ? l.i : i; if (state.set === 'meal') controls(); goTo(state.at, { fly: false, travel: false }); } }, c, el('span', {}, ...inner));
+    if (l.root.open) drawLandscape(x, { ...viewOf(l, { x: 0, y: 0, w: 60, h: 60 }), focus: l.root, cam: { x: 0, y: 0, k: 27 }, label: null, haze: [], weave: null, gray: l.missing ? 1 : 0, reveal: (n) => (n === l.root ? 1 : 0) });
+    return el('div', { className: 'card' }, el('button', { type: 'button', className: l.missing ? 'out' : '', 'aria-pressed': String(l === current()), onclick: () => { active = state.set === 'meal' ? l.i : i; if (state.set === 'meal') controls(); goTo(state.at, { fly: false, travel: false }); } }, c, el('span', {}, ...inner)), off);
   }));
 }
 
@@ -287,19 +292,19 @@ function gap() { // what makes the difference between the heaviest and the light
   return `${LETTERS[b.i]} weighs ${percent(total / a.focus.value)} less than ${LETTERS[a.i]}. ${d / total > 0.95 ? 'The difference is' : d / total > 0.5 ? 'Most of the difference is' : 'The largest difference is'} ${lower(brief(name, 40))}.`;
 }
 
+const FEW = 5;
 function panel(openKey) {
   const l = current(), none = !l || (state.set === 'meal' && l.i !== active);
-  $('follow').hidden = $('takeaway').hidden = none;
+  $('takeaway').hidden = none;
   extras(none ? null : l);
   if (none) {
-    $('trail').replaceChildren(); $('rows').replaceChildren(); $('about').textContent = ''; $('gap').textContent = ''; $('drive').textContent = '';
+    $('rows').replaceChildren(); $('rest').hidden = true; $('about').textContent = ''; $('gap').textContent = ''; $('drive').textContent = '';
     $('story').textContent = state.set === 'own' ? 'Your landscape appears here as soon as you add a table. It stays on your own computer.'
       : state.set === 'meal' ? 'Add what is on your plate and the landscape grows as you go.' : 'Search for a food, or pick one of the popular comparisons in the search box.';
     return;
   }
-  const f = l.focus, trail = path(f), many = lands.length > 1;
-  $('trail').replaceChildren(...(trail.length > 1 ? trail : []).map((n) => (n === f ? el('span', { 'aria-current': 'location' }, labelOf(n)) : el('button', { type: 'button', onclick: () => goTo(n.key) }, labelOf(n)))));
-  const [first, same] = [...sums(f)].sort((a, b) => b[1].value - a[1].value)[0], share = same.value / f.value, big = same.nodes[0];
+  const f = l.focus, many = lands.length > 1;
+  const [first, same] = [...sums(f)].sort((a, b) => b[1].value - a[1].value)[0], share = same.value / f.value;
   const thing = many ? nameOf(l) : SETS[state.set]?.thing ?? nameOf(l);
   const lead = f.depth ? `${labelOf(f)}: ${percent(f.value / l.root.value)} of the whole. ` : `${capital(thing)}: ${figure(f, l.root)}${per()}. `;
   const steps = same.nodes.length > 1 ? `, in ${same.nodes.length} separate steps` : '';
@@ -308,9 +313,6 @@ function panel(openKey) {
   $('gap').textContent = gap();
   const it = many ? LETTERS[l.i] : 'That';
   $('drive').textContent = sideBySide() ? living(f.value, it) : impact().id === 'climate' && unitOf(l.root) === 'kg CO₂e' ? drive(f.value, it) : '';
-  $('follow').hidden = !big.children.length;
-  $('follow').textContent = `Fly to ${lower(brief(big.short, 40))}`;
-  $('follow').onclick = () => goTo(big.key);
 
   const groups = new Map();
   lands.forEach((x, i) => !x.missing && x.focus.children.forEach((c) => { if (!groups.has(c.key)) groups.set(c.key, []); groups.get(c.key)[i] = c; }));
@@ -329,6 +331,11 @@ function panel(openKey) {
     Object.assign(b, { onpointerenter: point, onpointerleave: leave, onfocus: point, onblur: leave });
     return el('li', {}, b);
   }));
+  // the first few tell the story, the rest is one click away
+  const items = [...$('rows').children], hide = (yes) => { items.slice(FEW).forEach((li) => { li.hidden = yes; }); $('rest').hidden = !yes; };
+  $('rest').textContent = `Show ${items.length - FEW} smaller ones`;
+  $('rest').onclick = () => { hide(false); items[FEW].firstChild.focus(); };
+  hide(items.length > FEW + 1 && !items.slice(FEW).some((li) => li.firstChild.dataset.key === openKey));
   // bars can only be compared if every figure beside them gets the same room
   $('rows').style.setProperty('--figure', `${Math.max(...[...$('rows').querySelectorAll('.bar > span:last-child')].map((x) => x.textContent.length)) * 0.58}em`);
   $('about').textContent = aboutText(l);
@@ -349,7 +356,8 @@ function aboutText(l) {
 let asked = 0;
 async function extras(l) {
   const box = $('extras'), mine = ++asked;
-  if (!l || state.set !== 'foods' || state.at) { box.replaceChildren(); return; }
+  $('more').hidden = !l || state.set !== 'foods' || !!state.at;
+  if ($('more').hidden || !$('more').open) { box.replaceChildren(); return; }
   const [index, all] = await Promise.all([foods(), totals(state.impact, state.per)]);
   if (mine !== asked) return;
   const i = index.at.get(l.id), f = index.list[i], { less, count } = standing(all, i), s = spread(all), high = Math.max(...s.bins);
@@ -364,6 +372,8 @@ async function extras(l) {
     ...(better.length ? [el('h3', {}, 'Close to it, but lighter'), el('ul', { className: 'swaps' }, ...better.map((x) => el('li', {}, el('button', { type: 'button', title: x.food.name, onclick: () => add(x.food.code) }, el('span', {}, brief(x.food.name, 40)), el('b', {}, `${percent(x.less)} less`)))))] : []),
     el('p', { className: 'quality' }, `How sure is this? The data scores ${f.quality.toFixed(1)} on a scale from 1, very good, to 5, very poor.${f.quality > 3 ? ' Above 3, take the figure as a rough guess.' : ''}`));
 }
+
+$('more').ontoggle = () => { if ($('more').open) extras(current()); };
 
 const pictures = new Map();
 /** A small drawing, the same as the one that stands on the land. */
@@ -396,15 +406,29 @@ function ramp() {
 }
 const lit = (node) => document.querySelectorAll('.rows button').forEach((b) => b.classList.toggle('lit', !!node && (node.key === b.dataset.key || node.key.startsWith(`${b.dataset.key}/`))));
 
-const deepestLayer = () => Math.max(1, ...lands.map((l) => l.focus.height));
-function layerButtons() {
-  const deepest = deepestLayer(), now = Math.min(state.detail, deepest);
-  $('layers').textContent = `${now} of ${deepest}`;
-  $('less').disabled = now <= 1;
-  $('more').disabled = now >= deepest;
+/** Where you are, as the numbered circles of 2022: the steps you took carry a name, the ones below are layers you can switch on. */
+function roadmap() {
+  const box = $('route');
+  if (!lands.length) { box.replaceChildren(); return; }
+  const inside = lands.filter((l) => !l.missing).reduce((a, b) => (a && a.focus.height >= b.focus.height ? a : b), null) ?? current();
+  const trail = path(inside.focus), deepest = Math.max(1, inside.focus.height), now = Math.min(state.detail, deepest), had = box.contains(document.activeElement);
+  const whole = { meal: 'Whole meal', own: 'Everything' }[state.set] ?? 'Whole product';
+  const steps = trail.map((n, i) => {
+    const here = i === trail.length - 1;
+    return el('li', { className: `named${here ? ' here' : ''}` }, el('button', { type: 'button', 'aria-current': here ? 'location' : null, title: here ? 'You are here' : `Back to ${i ? n.short : lower(whole)}`, onclick: () => (here ? null : goTo(n.key)) },
+      el('i', { 'aria-hidden': 'true' }, i ? String(i) : '◉'), el('span', {}, i ? brief(n.short, 34) : whole)));
+  });
+  steps.push(el('li', { className: 'deeper' }, 'Layers in view'));
+  for (let k = 1; k <= deepest; k++) steps.push(el('li', { className: k <= now ? 'shown' : '' }, el('button', { type: 'button', data: { layer: k }, 'aria-pressed': String(k <= now), 'aria-label': `Show ${k === 1 ? 'one layer' : `${k} layers`} deeper`, title: k === 1 ? 'One layer of fields' : `Show ${k} layers of fields at once`, onclick: () => { state.detail = k; goTo(state.at, { travel: false }); } }, el('i', {}, String(trail.length - 1 + k)))));
+  box.replaceChildren(el('ol', {}, ...steps));
+  const at = box.querySelector('.here');
+  if (had) (box.querySelector(`[data-layer="${now}"]`) ?? at.firstChild).focus({ preventScroll: true });
+  box.scrollLeft = at.offsetLeft + at.offsetWidth + 58 - box.clientWidth; // on a phone: this step, and as much as fits of the way here
 }
-$('less').onclick = () => { state.detail = Math.max(1, Math.min(state.detail, deepestLayer()) - 1); goTo(state.at, { travel: false }); };
-$('more').onclick = () => { state.detail = Math.min(deepestLayer(), state.detail + 1); goTo(state.at, { travel: false }); };
+$('gear').onclick = () => { const open = $('options').hidden; $('options').hidden = !open; $('gear').setAttribute('aria-expanded', String(open)); };
+const closeOptions = () => { if ($('options').hidden) return false; $('options').hidden = true; $('gear').setAttribute('aria-expanded', 'false'); return true; };
+addEventListener('pointerdown', (e) => { if (!e.target.closest('.settings')) closeOptions(); });
+$('options').addEventListener('keydown', (e) => { if (e.key === 'Escape' && closeOptions()) { e.preventDefault(); e.stopPropagation(); $('gear').focus(); } });
 $('relative').onchange = (e) => { state.relative = e.target.checked; paint(); panel(); legend(); };
 $('safe').onchange = (e) => { state.safe = e.target.checked; ramp(); paint(); heads(); panel(); legend(); remember(false); };
 
@@ -475,7 +499,7 @@ function remember(push, travel) {
 }
 function recall() {
   const q = new URLSearchParams(location.hash.slice(1)), set = q.get('set');
-  state.set = SETS[set] || ['foods', 'meal', 'own'].includes(set) ? set : 'chocolate';
+  state.set = SETS[set] || ['foods', 'meal', 'own'].includes(set) ? set : 'foods';
   const wanted = [...new Set((q.get('items') ?? '').split(',').filter(Boolean))].slice(0, MOST);
   state.items = SETS[state.set] ? wanted.filter((i) => SETS[state.set].items.some((x) => x.id === i)) : wanted.filter((c) => /^[\w-]+$/.test(c));
   if (!state.items.length && !['own', 'meal'].includes(state.set) && !(state.set === 'foods' && q.has('items'))) state.items = SETS[state.set] ? [...SETS[state.set].start] : [...POPULAR];
@@ -509,7 +533,7 @@ function saveImage() {
   if (!lands.length) return say('There is nothing in view yet.');
   const w = 1600, each = (w - 80) / lands.length, h = Math.round(Math.min(1000, each * 0.95 + 270)), low = h - 1000, c = el('canvas', { width: w * 2, height: h * 2 }), x = c.getContext('2d');
   x.scale(2, 2); x.density = 2;
-  x.fillStyle = '#f4f6ee'; x.fillRect(0, 0, w, h);
+  x.fillStyle = PAPER; x.fillRect(0, 0, w, h);
   const font = (heavy, s) => { x.font = `${heavy} ${s}px "Work Sans Variable", system-ui, sans-serif`; };
   const all = lands.map((_, i) => ({ x: 40 + i * each + 10, y: 124, w: each - 20, h: 730 + low })), cams = targets(all), top = most(lands.map((l) => l.focus));
   lands.forEach((l, i) => {
@@ -540,20 +564,21 @@ function saveTable() {
   download(new Blob([`\uFEFF${toTable(l.root)}`], { type: 'text/csv' }), `${fileName(nameOf(l))}.csv`);
   say(`Table of ${nameOf(l)} saved.`);
 }
-for (const b of document.querySelectorAll('[data-do]')) b.onclick = { share, image: saveImage, table: saveTable, tour: () => tour(), about: () => $('about-box').showModal() }[b.dataset.do];
+for (const b of document.querySelectorAll('[data-do]')) b.onclick = { share, image: saveImage, table: saveTable, tour: () => tour(), about: () => $('about-box').showModal(), examples: () => { choose('chocolate'); $('choose').scrollIntoView({ block: 'nearest' }); } }[b.dataset.do];
 $('about-box').addEventListener('click', (e) => { if (e.target === $('about-box') || e.target.closest('[data-close]')) $('about-box').close(); });
 
 /* ---------- a short flight for newcomers ---------- */
+const inFirst = () => lands[0].focus.children[0];
 const TOUR = [
-  { text: () => 'You are looking at two bars of chocolate from the air. Every field is one step in making them.', do: () => goTo('', { travel: false }) },
-  { text: () => 'The larger a field, the more it adds to climate change. Light steps are green, heavy ones turn yellow and then brown. The dashed ring around the second bar has the size of the first.', do: () => goTo('', { travel: false }) },
-  { text: () => `Click a field to fly in and see what is behind it. We are now inside the largest one: ${lower(lands[0].focus.short)}, a paste of ground cocoa beans.`, do: () => goTo(lands[0].root.children[0].key) },
-  { text: () => 'Keep going and you find the cause. For cocoa from Indonesia it is mostly forest that was cut down.', do: () => { let n = lands[0].focus; for (let i = 0; i < 2 && n.children[0].children.length; i++) n = n.children[0]; goTo(n.key); } },
-  { text: () => 'Press Esc or use the path to fly back. Curious about your own dinner? Put it together under “Your meal”.', do: () => goTo('') },
+  { text: () => 'You are looking at two lasagnas from the air, one with meat and one with vegetables. Each kind of harm has its own land: grain for climate, a lake for water, a ploughed field for land.', do: () => goTo('', { travel: false }) },
+  { text: () => 'The larger a field, the more harm it does. The dashed ring around the second lasagna has the size of the first, so you see at once how much it saves.', do: () => goTo('', { travel: false }) },
+  { text: () => `Click a field to fly in and see what is behind it. We are now inside ${lower(lands[0].focus.short)}.`, do: () => goTo(inFirst().key) },
+  { text: () => 'The numbered circles show where you are. Click a step to go back, or a higher number to see more layers at once.', do: () => { if (inFirst().children.length) goTo(inFirst().key); } },
+  { text: () => 'Curious about your own dinner? Put it together under “Your meal”.', do: () => goTo('') },
 ];
 async function tour(i = 0) {
   if (i === 0) {
-    if (state.set !== 'chocolate' || state.items.join() !== 'id,ci') { Object.assign(state, { set: 'chocolate', items: ['id', 'ci'], at: '' }); active = 0; state.detail = 1; await show(); }
+    if (state.set !== 'foods' || state.items.join() !== POPULAR.join() || state.impact !== 'all') { Object.assign(state, { set: 'foods', items: [...POPULAR], impact: 'all', at: '' }); active = 0; state.detail = 1; await show(); }
     state.detail = 1; active = 0;
   }
   const box = $('caption'), last = i === TOUR.length - 1, button = (name, run, go) => el('button', { type: 'button', className: go ? 'go' : '', onclick: run }, name);
