@@ -220,12 +220,14 @@ export function drawLandscape(g, view) {
     g.fillStyle = HEDGE; g.fill();
     g.restore();
     if (root.box[2] < 0.995) {
+      g.globalAlpha = 1 - (view.gray ?? 0) * 0.6;
       const [x, y] = to([0, ringMiddle(root)]), size = Math.max(11.5, Math.min(15, cam.k * 0.085)), text = `${Math.round(less * 100)}% less`;
       g.font = `500 ${size}px ${FONT}`;
       const gap = view.label && cam.k > 70 ? (g.measureText(text).width / 2 + 8) / cam.k : 0;
       g.strokeStyle = '#7d8672'; g.lineWidth = 1.2; g.setLineDash([5, 5]);
       g.beginPath(); g.arc(x, y, cam.k, -Math.PI / 2 + gap, Math.PI * 1.5 - gap); g.stroke(); g.setLineDash([]);
       if (gap) { g.fillStyle = '#4c5a40'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, x, y - cam.k); }
+      g.globalAlpha = 1;
     }
   }
 
@@ -285,12 +287,6 @@ export function drawLandscape(g, view) {
     g.fill('evenodd');
     g.globalAlpha = 1;
   }
-  // up close the land runs on beyond the view, so it fades out instead of being cut off
-  if (cam.k * root.box[2] * 2 > Math.min(box.w, box.h) * 1.02) {
-    const fade = 30, side = (x0, y0, x1, y1, x, y, w, h) => { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, '#fff'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(x, y, w, h); }, r = box.x + box.w, b = box.y + box.h;
-    side(box.x, 0, box.x + fade, 0, box.x, box.y, fade, box.h); side(r, 0, r - fade, 0, r - fade, box.y, fade, box.h);
-    side(0, box.y, 0, box.y + fade, box.x, box.y, box.w, fade); side(0, b, 0, b - fade, box.x, b - fade, box.w, fade);
-  }
   // a product without the step that was chosen steps back: no colour, no names
   const gray = view.gray ?? 0;
   if (gray > 0) {
@@ -311,6 +307,13 @@ export function drawLandscape(g, view) {
   }
   if (view.label && gray < 0.5) labels(g, view, standing, to);
   g.restore();
+  // up close the land runs on beyond the view, so it fades out instead of being cut off
+  const [mx, my] = to([0, 0]), wide = cam.k * root.box[2];
+  if (mx - wide < box.x - 2 || mx + wide > box.x + box.w + 2 || my - wide < box.y - 2 || my + wide > box.y + box.h + 2) {
+    const fade = 30, side = (x0, y0, x1, y1, x, y, w, h) => { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, '#fff'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(x, y, w, h); }, r = box.x + box.w, b = box.y + box.h;
+    side(box.x + 1, 0, box.x + fade, 0, box.x - 1, box.y - 1, fade, box.h + 2); side(r - 1, 0, r - fade, 0, r - fade + 1, box.y - 1, fade, box.h + 2);
+    side(0, box.y + 1, 0, box.y + fade, box.x - 1, box.y - 1, box.w + 2, fade); side(0, b - 1, 0, b - fade, box.x - 1, b - fade + 1, box.w + 2, fade);
+  }
   return shown;
 }
 

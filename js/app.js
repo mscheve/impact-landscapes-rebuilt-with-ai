@@ -268,14 +268,14 @@ function heads() {
     const less = top ? 1 - l.focus.value / top.value : 0, step = state.at && !l.missing ? labelOf(l.focus) : null;
     const line = l.missing ? [`No ${lower(brief(wanted(), 34))} in this one`]
       : [step ? `${step}: ` : null, el('b', {}, figure(l.focus, l.root, top)), many ? (less < 0.005 ? (shown.length > 1 ? ', the most' : '') : `, ${percent(less)} less`) : null];
-    const off = state.set === 'foods' && !narrow.matches ? el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${l.root.short}`, onclick: () => { toggle(l.id); $('seek')?.focus(); } }, '×') : null;
-    const inner = [el('h2', { title: l.root.short }, many ? el('span', { className: 'tag' }, LETTERS[l.i]) : null, nameOf(l), off), el('p', {}, ...line)];
+    const off = state.set === 'foods' ? el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${l.root.short}`, onclick: () => { toggle(l.id); $('seek')?.focus(); } }, '×') : null;
+    const inner = [el('h2', { title: l.root.short }, many ? el('span', { className: 'tag' }, LETTERS[l.i]) : null, nameOf(l), narrow.matches && many ? null : off), el('p', {}, ...line)];
     if (!narrow.matches || !many) return el('div', { className: l.missing ? 'out' : '' }, ...inner);
     // on a phone one landscape is in view, so the others get a small one of their own, at the same scale
     const c = el('canvas', { width: 120, height: 120, 'aria-hidden': 'true' }), x = c.getContext('2d');
     x.scale(2, 2);
     if (l.root.open) drawLandscape(x, { ...viewOf(l, { x: 0, y: 0, w: 60, h: 60 }), focus: l.root, cam: { x: 0, y: 0, k: 27 }, label: null, haze: [], weave: null, gray: l.missing ? 1 : 0, reveal: (n) => (n === l.root ? 1 : 0) });
-    return el('button', { type: 'button', className: l.missing ? 'out' : '', 'aria-pressed': String(l === current()), onclick: () => { active = state.set === 'meal' ? l.i : i; if (state.set === 'meal') controls(); goTo(state.at, { fly: false, travel: false }); } }, c, el('span', {}, ...inner));
+    return el('div', { className: 'card' }, el('button', { type: 'button', className: l.missing ? 'out' : '', 'aria-pressed': String(l === current()), onclick: () => { active = state.set === 'meal' ? l.i : i; if (state.set === 'meal') controls(); goTo(state.at, { fly: false, travel: false }); } }, c, el('span', {}, ...inner)), off);
   }));
 }
 

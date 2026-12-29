@@ -58,7 +58,7 @@ export function bars(app) {
   async function foodBar() {
     if (bar.dataset.kind !== 'foods') {
       bar.dataset.kind = 'foods';
-      bar.replaceChildren(searchBox('Search 2,451 foods', (code) => app.add(code)), impactSelect(), el('span', { id: 'picked' }));
+      bar.replaceChildren(searchBox('Search 2,451 foods', (code) => app.add(code)), impactSelect());
     }
     $('impact').value = state.impact;
     $('per').value = state.per;
@@ -66,10 +66,6 @@ export function bars(app) {
     const index = await foods();
     if (state.set !== 'foods') return;
     for (const o of $('per').options) o.disabled = state.items.some((c) => index.at.has(c) && BASES[o.value].gives(index.list[index.at.get(c)]) === null);
-    $('picked').replaceChildren(...(narrow.matches ? state.items : []).map((c, i) => {
-      const name = index.list[index.at.get(c)]?.name ?? c;
-      return el('button', { type: 'button', className: 'pick', 'aria-label': `Remove ${name}`, onclick: () => app.toggle(c) }, `${LETTERS[i]} ${brief(name)}  ×`);
-    }));
     $('seek').placeholder = state.items.length >= MOST ? 'Search to swap out the last one' : 'Search 2,451 foods';
   }
 
