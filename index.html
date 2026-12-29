@@ -9,7 +9,7 @@
 <meta property="og:description" content="Put together your own meal and see from the air what it does to climate, water and land.">
 <meta property="og:image" content="https://mscheve.github.io/impact-landscapes-rebuilt-with-ai/pics/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#f4f6ee">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="pics/icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/work-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
@@ -18,59 +18,57 @@
 <body>
 <header class="top">
   <h1>Impact Landscapes</h1>
+  <div class="settings">
+    <button type="button" id="gear" aria-expanded="false" aria-controls="options"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Settings</button>
+    <div id="options" class="options" hidden>
+      <label class="field" data-only="foods"><span>Count</span><select id="per"></select></label>
+      <div class="field" data-only="foods"><span>Split by</span><div class="either" role="group" aria-label="Split by"><button type="button" data-cut="ingredients">Ingredients</button><button type="button" data-cut="journey">Farm to fork</button></div></div>
+      <label class="tick" id="stretch"><input type="checkbox" id="relative"> Colour by what is in view</label>
+      <label class="tick"><input type="checkbox" id="safe"> Colour-blind safe</label>
+    </div>
+  </div>
   <nav id="sets" class="tabs" aria-label="Choose what to look at"></nav>
-  <div class="tools">
-    <button data-do="tour" type="button">How it works</button>
-    <button data-do="about" type="button" class="wide">About the figures</button>
-  </div>
 </header>
-<section class="choose" id="choose" aria-label="Choose what is in view"></section>
 <main>
-  <div class="view">
-    <div id="heads" class="heads"></div>
-    <div id="stage" class="stage">
-      <canvas id="land" aria-hidden="true"></canvas>
-      <div id="tip" class="tip" hidden></div>
-      <div id="caption" class="caption" role="region" aria-label="How it works" hidden></div>
-    </div>
-    <div class="legend">
-      <div class="scale" id="scale">
-        <span class="what" id="scale-what"></span>
-        <canvas id="ramp" width="640" height="36" aria-hidden="true"></canvas>
-        <ol class="ticks"><li style="left:14.1%">1%</li><li style="left:31.6%">5%</li><li style="left:54.8%">15%</li><li style="left:77.5%">30%</li><li style="left:100%">50%+</li></ol>
-      </div>
-      <fieldset class="detail"><legend>Layers in view</legend>
-        <button type="button" id="less" aria-label="Show fewer layers">−</button><output id="layers" aria-live="polite">1</output><button type="button" id="more" aria-label="Show more layers">+</button>
-      </fieldset>
-      <div class="switches">
-        <label id="stretch" title="Compares the fields in view with each other instead of with the whole"><input type="checkbox" id="relative"> Compare only what is in view</label>
-        <label><input type="checkbox" id="safe"> Colour-blind safe</label>
-      </div>
-      <ul id="key" class="key" aria-label="What you see on the land"></ul>
-    </div>
+  <section class="choose" id="choose" aria-label="Choose what is in view"></section>
+  <div id="heads" class="heads"></div>
+  <nav id="route" class="route" aria-label="Where you are"></nav>
+  <div id="stage" class="stage">
+    <canvas id="land" aria-hidden="true"></canvas>
+    <div id="tip" class="tip" hidden></div>
+    <div id="caption" class="caption" role="region" aria-label="How it works" hidden></div>
   </div>
-  <aside class="panel" aria-label="What you are looking at">
-    <nav id="trail" class="trail" aria-label="Where you are"></nav>
+</main>
+<aside class="panel" aria-label="What you are looking at">
+  <div class="words">
     <p id="story" class="story" aria-live="polite"></p>
     <p id="gap" class="aside"></p>
     <p id="drive" class="aside"></p>
-    <button type="button" id="follow" class="follow"></button>
-    <ul id="rows" class="rows"></ul>
-    <p id="about" class="about"></p>
-    <section id="extras" class="extras"></section>
-    <div id="takeaway" class="takeaway">
-      <button data-do="share" type="button">Share this view</button>
-      <button data-do="image" type="button">Save image</button>
-      <button data-do="table" type="button">Save table</button>
+  </div>
+  <div class="legend">
+    <div class="scale" id="scale">
+      <span class="what" id="scale-what"></span>
+      <canvas id="ramp" width="640" height="36" aria-hidden="true"></canvas>
+      <ol class="ticks"><li style="left:14.1%">1%</li><li style="left:31.6%">5%</li><li style="left:54.8%">15%</li><li style="left:77.5%">30%</li><li style="left:100%">50%+</li></ol>
     </div>
-  </aside>
-</main>
-<footer>
-  <p class="slim"><button data-do="about" type="button" class="plain">About the figures</button></p>
-  <p>Built in 2026 with Claude, after Martijn Scheve’s <a href="https://mscheve.github.io/ImpactLandscapes/">2022 original</a>.
-  Data: ADEME, Agribalyse 3.0.1 and 3.2.
-  <a href="https://github.com/mscheve/impact-landscapes-rebuilt-with-ai">Code and method</a></p>
-</footer>
+    <ul id="key" class="key" aria-label="What you see on the land"></ul>
+  </div>
+  <ul id="rows" class="rows"></ul>
+  <button type="button" id="rest" class="plain" hidden></button>
+  <p id="about" class="about"></p>
+  <details id="more" class="extras"><summary>Compared with other foods</summary><div id="extras"></div></details>
+  <div id="takeaway" class="takeaway">
+    <button data-do="share" type="button">Share this view</button>
+    <button data-do="image" type="button">Save image</button>
+    <button data-do="table" type="button">Save table</button>
+  </div>
+  <footer>
+    <p><button data-do="tour" type="button" class="plain">How it works</button> <button data-do="about" type="button" class="plain">About the figures</button> <button data-do="examples" type="button" class="plain">Examples from 2022</button></p>
+    <p>Built in 2026 with Claude, after Martijn Scheve’s <a href="https://mscheve.github.io/ImpactLandscapes/">2022 original</a>.
+    Data: ADEME, Agribalyse 3.0.1 and 3.2.
+    <a href="https://github.com/mscheve/impact-landscapes-rebuilt-with-ai">Code and method</a></p>
+  </footer>
+</aside>
 <dialog id="about-box" class="about-box" aria-labelledby="about-title">
   <button type="button" class="off" data-close aria-label="Close">×</button>
   <h2 id="about-title">About the figures</h2>

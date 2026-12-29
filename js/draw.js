@@ -281,11 +281,35 @@ export function drawLandscape(g, view) {
     trace(g, node.polygon, to);
     g.rect(box.x, box.y, box.w, box.h);
     g.globalAlpha = alpha;
-    g.fillStyle = 'rgba(244,246,238,.82)';
+    g.fillStyle = 'rgba(255,255,255,.82)';
     g.fill('evenodd');
     g.globalAlpha = 1;
   }
-  if (view.label) labels(g, view, standing, to);
+  // up close the land runs on beyond the view, so it fades out instead of being cut off
+  if (cam.k * root.box[2] * 2 > Math.min(box.w, box.h) * 1.02) {
+    const fade = 30, side = (x0, y0, x1, y1, x, y, w, h) => { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, '#fff'); f.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = f; g.fillRect(x, y, w, h); }, r = box.x + box.w, b = box.y + box.h;
+    side(box.x, 0, box.x + fade, 0, box.x, box.y, fade, box.h); side(r, 0, r - fade, 0, r - fade, box.y, fade, box.h);
+    side(0, box.y, 0, box.y + fade, box.x, box.y, box.w, fade); side(0, b, 0, b - fade, box.x, b - fade, box.w, fade);
+  }
+  // a product without the step that was chosen steps back: no colour, no names
+  const gray = view.gray ?? 0;
+  if (gray > 0) {
+    g.save();
+    const [cx, cy] = to([0, 0]);
+    g.beginPath(); g.arc(cx, cy, root.box[2] * cam.k + 4, 0, 7); g.clip();
+    g.globalAlpha = gray; g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(box.x, box.y, box.w, box.h);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = gray * 0.66; g.fillStyle = '#fff'; g.fillRect(box.x, box.y, box.w, box.h);
+    g.restore();
+    if (view.label && view.note) {
+      const [x, y] = [box.x + box.w / 2, to([0, 0])[1]];
+      g.globalAlpha = gray; g.font = `600 16px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+      g.lineWidth = 9; g.strokeStyle = '#fff'; g.fillStyle = '#56624a';
+      const lines = wrap(g, view.note, Math.max(110, Math.min(box.w - 40, root.box[2] * cam.k * 1.5)));
+      lines.forEach((l, i) => g.strokeText(l, x, y + (i - (lines.length - 1) / 2) * 20)); lines.forEach((l, i) => g.fillText(l, x, y + (i - (lines.length - 1) / 2) * 20));
+      g.globalAlpha = 1;
+    }
+  }
+  if (view.label && gray < 0.5) labels(g, view, standing, to);
   g.restore();
   return shown;
 }

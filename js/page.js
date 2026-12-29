@@ -2,7 +2,7 @@
 export const $ = (id) => document.getElementById(id);
 export const el = (tag, props = {}, ...kids) => {
   const { data, style, ...rest } = props, n = document.createElement(tag);
-  for (const [k, v] of Object.entries(rest)) k in n && k !== 'role' ? (n[k] = v) : n.setAttribute(k, v);
+  for (const [k, v] of Object.entries(rest)) if (v !== null) k in n && k !== 'role' ? (n[k] = v) : n.setAttribute(k, v);
   if (style) n.style.cssText = style;
   Object.assign(n.dataset, data);
   n.append(...kids.filter((k) => k != null && k !== false));

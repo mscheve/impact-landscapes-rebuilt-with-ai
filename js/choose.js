@@ -30,9 +30,15 @@ export function bars(app) {
     el('select', { id: 'impact', onchange: (e) => { state.impact = e.target.value; app.show({ keep: true }); } },
       el('option', { value: 'all' }, `${ALL.name}, side by side`), ...FAMILIES.map(([theme, name]) => el('optgroup', { label: name }, ...IMPACTS.filter((x) => x.theme === theme).map((x) => el('option', { value: x.id }, x.name))))));
 
+  // finer choices live under the settings
+  $('per').append(...Object.entries(BASES).map(([id, b]) => el('option', { value: id }, b.name)));
+  $('per').onchange = (e) => { state.per = e.target.value; app.show({ keep: true }); };
+  for (const b of document.querySelectorAll('[data-cut]')) b.onclick = () => { state.cut = b.dataset.cut; app.show(); };
+
   function tabs() {
-    const kinds = [['classic', 'Examples'], ['foods', '2,451 foods'], ['meal', 'Your meal'], ['own', 'Your data']], now = SETS[state.set] ? 'classic' : state.set;
-    if (!$('sets').children.length) $('sets').append(...kinds.map(([id, name]) => el('button', { type: 'button', data: { id }, onclick: () => app.choose(id === 'classic' ? 'chocolate' : id) }, name)));
+    for (const x of document.querySelectorAll('[data-only]')) x.hidden = x.dataset.only !== state.set;
+    const kinds = [['foods', 'Foods'], ['meal', 'Your meal'], ['own', 'Your data']], now = SETS[state.set] ? 'classic' : state.set;
+    if (!$('sets').children.length) $('sets').append(...kinds.map(([id, name]) => el('button', { type: 'button', data: { id }, onclick: () => app.choose(id) }, name)));
     for (const b of $('sets').children) b.setAttribute('aria-pressed', String(b.dataset.id === now));
   }
 
@@ -40,25 +46,23 @@ export function bars(app) {
     const s = SETS[state.set], full = state.items.length >= MOST, had = document.activeElement?.dataset?.pick;
     bar.dataset.kind = 'classic';
     bar.replaceChildren(
+      el('span', { className: 'was' }, 'Examples from 2022'),
       el('div', { className: 'either', role: 'group', 'aria-label': 'Example' }, ...Object.entries(SETS).map(([id, x]) => el('button', { type: 'button', data: { set: id }, 'aria-pressed': String(id === state.set), onclick: () => { app.choose(id); bar.querySelector(`[data-set=${id}]`)?.focus(); } }, x.title))),
-      s.items.length < 2 ? null : el('div', { className: 'picks' }, ...s.items.map((x) => {
+      s.items.length < 2 ? null : el('div', { className: 'picks', role: 'group', 'aria-label': 'Compare up to three' }, ...s.items.map((x) => {
         const on = state.items.includes(x.id);
-        return el('button', { type: 'button', className: 'pick', data: { pick: x.id }, 'aria-pressed': String(on), disabled: !on && full, onclick: () => app.toggle(x.id) }, x.name);
-      })),
-      el('span', { className: 'hint' }, s.items.length < 2 ? s.about : full ? 'Three at a time. Switch one off to add another.' : 'Compare up to three.'));
+        return el('button', { type: 'button', className: 'pick', data: { pick: x.id }, 'aria-pressed': String(on), disabled: !on && full, title: !on && full ? 'Three at a time. Switch one off first.' : null, onclick: () => app.toggle(x.id) }, x.name);
+      })));
     if (had) bar.querySelector(`[data-pick="${had}"]`)?.focus();
   }
 
   async function foodBar() {
     if (bar.dataset.kind !== 'foods') {
       bar.dataset.kind = 'foods';
-      const cut = el('div', { className: 'either', role: 'group', 'aria-label': 'Split by' }, ...[['ingredients', 'Ingredients'], ['journey', 'Farm to fork']].map(([id, name]) => el('button', { type: 'button', data: { cut: id }, onclick: () => { state.cut = id; app.show(); } }, name)));
-      const per = el('label', { className: 'field' }, el('span', {}, 'Count'), el('select', { id: 'per', onchange: (e) => { state.per = e.target.value; app.show({ keep: true }); } }, ...Object.entries(BASES).map(([id, b]) => el('option', { value: id }, b.name))));
-      bar.replaceChildren(searchBox('Search a food, like “lentils”', (code) => app.add(code)), impactSelect(), per, cut, el('span', { id: 'picked' }));
+      bar.replaceChildren(searchBox('Search 2,451 foods', (code) => app.add(code)), impactSelect(), el('span', { id: 'picked' }));
     }
     $('impact').value = state.impact;
     $('per').value = state.per;
-    bar.querySelectorAll('[data-cut]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cut === state.cut)));
+    document.querySelectorAll('[data-cut]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cut === state.cut)));
     const index = await foods();
     if (state.set !== 'foods') return;
     for (const o of $('per').options) o.disabled = state.items.some((c) => index.at.has(c) && BASES[o.value].gives(index.list[index.at.get(c)]) === null);
@@ -66,7 +70,7 @@ export function bars(app) {
       const name = index.list[index.at.get(c)]?.name ?? c;
       return el('button', { type: 'button', className: 'pick', 'aria-label': `Remove ${name}`, onclick: () => app.toggle(c) }, `${LETTERS[i]} ${brief(name)}  ×`);
     }));
-    $('seek').placeholder = state.items.length >= MOST ? 'Search to swap out the last one' : 'Search a food, like “lentils”';
+    $('seek').placeholder = state.items.length >= MOST ? 'Search to swap out the last one' : 'Search 2,451 foods';
   }
 
   /* ---------- your own meal ---------- */
