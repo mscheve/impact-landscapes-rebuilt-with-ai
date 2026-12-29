@@ -83,7 +83,7 @@ export function bars(app) {
     const meals = el('div', { className: 'meals', role: 'group', 'aria-label': 'Meals' }, ...state.meals.map((x, i) => (i === app.active
       ? el('span', { className: 'meal on' }, el('span', { className: 'tag' }, LETTERS[i]), nameBox, state.meals.length > 1 ? el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${x.name}`, onclick: () => { state.meals.splice(i, 1); app.setActive(Math.max(0, i - 1)); redraw(); } }, '×') : null)
       : el('button', { type: 'button', className: 'meal', onclick: () => { app.setActive(i); redraw(); } }, el('span', { className: 'tag' }, LETTERS[i]), x.name))),
-    state.meals.length < MOST ? el('button', { type: 'button', className: 'plain', onclick: () => { state.meals.push({ name: `${m.name.replace(/ \(changed\)$/, '')} (changed)`, parts: m.parts.map((p) => [...p]) }); app.setActive(state.meals.length - 1); redraw(); focusOn('.name'); } }, 'Copy it and change something') : null,
+    state.meals.length < MOST ? el('button', { type: 'button', className: 'plain', onclick: () => { state.meals.push({ name: `${m.name.replace(/ \(changed\)$/, '')} (changed)`, parts: m.parts.map((p) => [...p]) }); app.setActive(state.meals.length - 1); redraw(); focusOn('.name'); } }, 'Copy and change') : null,
     m.parts.length || state.meals.length > 1 ? el('button', { type: 'button', className: 'plain', onclick: () => { state.meals = [{ name: 'My meal', parts: [] }]; app.setActive(0); redraw(); focusOn('#seek'); } }, 'Start empty') : null);
     const parts = m.parts.map((p, i) => {
       const f = index.list[index.at.get(p[0])], name = brief(f?.name ?? p[0], 30);
@@ -195,7 +195,7 @@ export function bars(app) {
       el('label', { htmlFor: 'file' }, 'Choose a CSV file'), input,
       el('button', { type: 'button', className: 'plain', 'aria-expanded': 'false', onclick: (e) => { const p = $('paster'); p.hidden = !p.hidden; e.target.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) area.focus(); } }, 'Paste from a spreadsheet'),
       el('p', {}, files.length ? `In view: ${files.map((f) => f.name).join(', ')}` : 'or drop a file here. One column for each level, amounts last. Emissions, costs, energy: anything that adds up.'),
-      files.length ? el('button', { type: 'button', className: 'plain', onclick: () => app.setFiles([]) }, 'Clear') : el('span', { className: 'plain-links' }, 'Try ', el('button', { type: 'button', className: 'plain', onclick: () => app.example() }, 'an example'), ' or read ', el('button', { type: 'button', className: 'plain', onclick: () => $('about-box').showModal() }, 'which files work')),
+      files.length ? el('button', { type: 'button', className: 'plain', onclick: () => app.setFiles([]) }, 'Clear') : el('span', { className: 'plain-links' }, 'Try ', el('button', { type: 'button', className: 'plain', onclick: () => app.example() }, 'an example'), ' or read ', el('button', { type: 'button', className: 'plain', onclick: () => openMenu('how', 'own-data') }, 'which files work')),
       wrong ? el('p', { className: 'wrong', role: 'alert' }, wrong) : null,
       el('div', { id: 'paster', className: 'paster', hidden: true }, area, el('button', { type: 'button', className: 'go', onclick: () => { if (area.value.trim()) app.take([{ name: `Table ${files.length + 1}`, text: () => area.value }]); } }, 'Show it')));
     input.onchange = () => app.take([...input.files]);

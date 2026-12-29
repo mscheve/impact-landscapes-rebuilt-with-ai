@@ -8,6 +8,7 @@ import { polygonContains } from '../vendor/voronoi.js';
 import { $, el, calm, narrow, say, store } from './page.js';
 import { amount, percent, lower, capital, brief, drive, living } from './words.js';
 import { bars, MOST, POPULAR, dinner, readMeals, writeMeals } from './choose.js';
+import { openMenu, closeMenu } from './menu.js';
 import { standing, lighter, spread } from './rank.js';
 
 const LETTERS = 'ABC';
@@ -312,6 +313,7 @@ function panel(openKey) {
     : `${share > 0.9 ? 'Nearly all' : share > 0.5 ? 'More than half' : 'The largest part'} is ${lower(brief(first, 50))}: ${percent(share)}${steps}.`);
   $('gap').textContent = gap();
   const it = many ? LETTERS[l.i] : 'That';
+  $('ask').hidden = !sideBySide() || !lands.length;
   $('drive').textContent = sideBySide() ? living(f.value, it) : impact().id === 'climate' && unitOf(l.root) === 'kg CO₂e' ? drive(f.value, it) : '';
 
   const groups = new Map();
@@ -425,10 +427,6 @@ function roadmap() {
   if (had) (box.querySelector(`[data-layer="${now}"]`) ?? at.firstChild).focus({ preventScroll: true });
   box.scrollLeft = at.offsetLeft + at.offsetWidth + 58 - box.clientWidth; // on a phone: this step, and as much as fits of the way here
 }
-$('gear').onclick = () => { const open = $('options').hidden; $('options').hidden = !open; $('gear').setAttribute('aria-expanded', String(open)); };
-const closeOptions = () => { if ($('options').hidden) return false; $('options').hidden = true; $('gear').setAttribute('aria-expanded', 'false'); return true; };
-addEventListener('pointerdown', (e) => { if (!e.target.closest('.settings')) closeOptions(); });
-$('options').addEventListener('keydown', (e) => { if (e.key === 'Escape' && closeOptions()) { e.preventDefault(); e.stopPropagation(); $('gear').focus(); } });
 $('relative').onchange = (e) => { state.relative = e.target.checked; paint(); panel(); legend(); };
 $('safe').onchange = (e) => { state.safe = e.target.checked; ramp(); paint(); heads(); panel(); legend(); remember(false); };
 
@@ -564,8 +562,8 @@ function saveTable() {
   download(new Blob([`\uFEFF${toTable(l.root)}`], { type: 'text/csv' }), `${fileName(nameOf(l))}.csv`);
   say(`Table of ${nameOf(l)} saved.`);
 }
-for (const b of document.querySelectorAll('[data-do]')) b.onclick = { share, image: saveImage, table: saveTable, tour: () => tour(), about: () => $('about-box').showModal(), examples: () => { choose('chocolate'); $('choose').scrollIntoView({ block: 'nearest' }); } }[b.dataset.do];
-$('about-box').addEventListener('click', (e) => { if (e.target === $('about-box') || e.target.closest('[data-close]')) $('about-box').close(); });
+for (const b of document.querySelectorAll('[data-do]')) b.onclick = { share, image: saveImage, table: saveTable, tour: () => { closeMenu(); tour(); }, examples: () => { closeMenu(); choose('chocolate'); $('choose').scrollIntoView({ block: 'nearest' }); } }[b.dataset.do];
+$('ask').onclick = () => openMenu('figures');
 
 /* ---------- a short flight for newcomers ---------- */
 const inFirst = () => lands[0].focus.children[0];
