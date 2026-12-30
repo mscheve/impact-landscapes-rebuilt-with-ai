@@ -3,6 +3,7 @@ import { SETS, IMPACTS, ALL, BASES, foods, totals, impactOf } from './data.js';
 import { FAMILIES } from './tree.js';
 import { el, $, narrow } from './page.js';
 import { amount, brief } from './words.js';
+import { openMenu } from './menu.js';
 
 export const MOST = 3;
 const LETTERS = 'ABC';
@@ -26,41 +27,43 @@ export const readMeals = (text) => text.split('|').slice(0, MOST).map((m) => {
 export function bars(app) {
   const { state } = app, bar = $('choose');
 
-  const impactSelect = () => el('label', { className: 'field' }, el('span', {}, 'Harm'),
-    el('select', { id: 'impact', onchange: (e) => { state.impact = e.target.value; app.show({ keep: true }); } },
-      el('option', { value: 'all' }, `${ALL.name}, side by side`), ...FAMILIES.map(([theme, name]) => el('optgroup', { label: name }, ...IMPACTS.filter((x) => x.theme === theme).map((x) => el('option', { value: x.id }, x.name))))));
-
-  // finer choices live under the settings
+  // these choices live under the settings
+  $('impact').append(el('option', { value: 'all' }, `${ALL.name}, side by side`), ...FAMILIES.map(([theme, name]) => el('optgroup', { label: name }, ...IMPACTS.filter((x) => x.theme === theme).map((x) => el('option', { value: x.id }, x.name)))));
+  $('impact').onchange = (e) => { state.impact = e.target.value; app.show({ keep: true }); };
   $('per').append(...Object.entries(BASES).map(([id, b]) => el('option', { value: id }, b.name)));
   $('per').onchange = (e) => { state.per = e.target.value; app.show({ keep: true }); };
   for (const b of document.querySelectorAll('[data-cut]')) b.onclick = () => { state.cut = b.dataset.cut; app.show(); };
 
   function tabs() {
-    for (const x of document.querySelectorAll('[data-only]')) x.hidden = x.dataset.only !== state.set;
+    for (const x of document.querySelectorAll('[data-only]')) x.hidden = !x.dataset.only.split(' ').includes(state.set);
+    $('impact').value = state.impact;
     const kinds = [['foods', 'Foods'], ['meal', 'Your meal'], ['own', 'Your data']], now = SETS[state.set] ? 'classic' : state.set;
     if (!$('sets').children.length) $('sets').append(...kinds.map(([id, name]) => el('button', { type: 'button', data: { id }, onclick: () => app.choose(id) }, name)));
     for (const b of $('sets').children) b.setAttribute('aria-pressed', String(b.dataset.id === now));
   }
 
+  /* ---------- the products of 2022: chosen in the menu, the bar only says which one is in view ---------- */
   function classicBar() {
-    const s = SETS[state.set], full = state.items.length >= MOST, had = document.activeElement?.dataset?.pick;
     bar.dataset.kind = 'classic';
-    bar.replaceChildren(
-      el('span', { className: 'was' }, 'Examples from 2022'),
-      el('div', { className: 'either', role: 'group', 'aria-label': 'Example' }, ...Object.entries(SETS).map(([id, x]) => el('button', { type: 'button', data: { set: id }, 'aria-pressed': String(id === state.set), onclick: () => { app.choose(id); bar.querySelector(`[data-set=${id}]`)?.focus(); } }, x.title))),
-      s.items.length < 2 ? null : el('div', { className: 'picks', role: 'group', 'aria-label': 'Compare up to three' }, ...s.items.map((x) => {
+    bar.replaceChildren(el('button', { type: 'button', className: 'was', 'aria-haspopup': 'dialog', onclick: () => openMenu('credits', 'examples') }, 'From 2022: ', el('b', {}, SETS[state.set].title), el('u', {}, 'Change')));
+  }
+  function examples() {
+    const box = $('examples'), s = SETS[state.set], full = state.items.length >= MOST, had = box.contains(document.activeElement) && document.activeElement.dataset;
+    box.replaceChildren(
+      el('div', { className: 'either', role: 'group', 'aria-label': 'Example' }, ...Object.entries(SETS).map(([id, x]) => el('button', { type: 'button', data: { set: id }, 'aria-pressed': String(id === state.set), onclick: () => { if (id !== state.set) app.choose(id); } }, x.title))),
+      ...(s?.items.length > 1 ? [el('p', { id: 'upto' }, 'Compare up to three:'), el('div', { className: 'picks', role: 'group', 'aria-labelledby': 'upto' }, ...s.items.map((x) => {
         const on = state.items.includes(x.id);
         return el('button', { type: 'button', className: 'pick', data: { pick: x.id }, 'aria-pressed': String(on), disabled: !on && full, title: !on && full ? 'Three at a time. Switch one off first.' : null, onclick: () => app.toggle(x.id) }, x.name);
-      })));
-    if (had) bar.querySelector(`[data-pick="${had}"]`)?.focus();
+      }))] : []),
+      s ? el('button', { type: 'button', className: 'go see', data: { close: '' } }, 'See the landscapes') : '');
+    if (had) box.querySelector(had.set ? `[data-set="${had.set}"]` : `[data-pick="${had.pick}"]`)?.focus();
   }
 
   async function foodBar() {
     if (bar.dataset.kind !== 'foods') {
       bar.dataset.kind = 'foods';
-      bar.replaceChildren(searchBox('Search 2,451 foods', (code) => app.add(code)), impactSelect());
+      bar.replaceChildren(searchBox('Search 2,451 foods', (code) => app.add(code)));
     }
-    $('impact').value = state.impact;
     $('per').value = state.per;
     document.querySelectorAll('[data-cut]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cut === state.cut)));
     const index = await foods();
@@ -75,7 +78,7 @@ export function bars(app) {
     const index = await foods();
     if (state.set !== 'meal') return;
     const m = state.meals[app.active], shape = JSON.stringify([app.active, state.meals.map((x) => [x.name, x.parts.map((p) => p[0])]), narrow.matches]);
-    if (bar.dataset.kind === 'meal' && shape === mealShape) { $('impact').value = state.impact; weigh(); return; }
+    if (bar.dataset.kind === 'meal' && shape === mealShape) { weigh(); return; }
     bar.dataset.kind = 'meal';
     mealShape = shape;
     const redraw = () => app.show({ keep: true }), focusOn = (sel) => requestAnimationFrame(() => bar.querySelector(sel)?.focus());
@@ -83,7 +86,7 @@ export function bars(app) {
     const meals = el('div', { className: 'meals', role: 'group', 'aria-label': 'Meals' }, ...state.meals.map((x, i) => (i === app.active
       ? el('span', { className: 'meal on' }, el('span', { className: 'tag' }, LETTERS[i]), nameBox, state.meals.length > 1 ? el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${x.name}`, onclick: () => { state.meals.splice(i, 1); app.setActive(Math.max(0, i - 1)); redraw(); } }, '×') : null)
       : el('button', { type: 'button', className: 'meal', onclick: () => { app.setActive(i); redraw(); } }, el('span', { className: 'tag' }, LETTERS[i]), x.name))),
-    state.meals.length < MOST ? el('button', { type: 'button', className: 'plain', onclick: () => { state.meals.push({ name: `${m.name.replace(/ \(changed\)$/, '')} (changed)`, parts: m.parts.map((p) => [...p]) }); app.setActive(state.meals.length - 1); redraw(); focusOn('.name'); } }, 'Copy it and change something') : null,
+    state.meals.length < MOST ? el('button', { type: 'button', className: 'plain', onclick: () => { state.meals.push({ name: `${m.name.replace(/ \(changed\)$/, '')} (changed)`, parts: m.parts.map((p) => [...p]) }); app.setActive(state.meals.length - 1); redraw(); focusOn('.name'); } }, 'Copy and change') : null,
     m.parts.length || state.meals.length > 1 ? el('button', { type: 'button', className: 'plain', onclick: () => { state.meals = [{ name: 'My meal', parts: [] }]; app.setActive(0); redraw(); focusOn('#seek'); } }, 'Start empty') : null);
     const parts = m.parts.map((p, i) => {
       const f = index.list[index.at.get(p[0])], name = brief(f?.name ?? p[0], 30);
@@ -92,8 +95,7 @@ export function bars(app) {
         el('button', { type: 'button', className: 'off', 'aria-label': `Remove ${name}`, onclick: () => { m.parts.splice(i, 1); redraw(); focusOn('#seek'); } }, '×'));
     });
     const add = (code) => { const has = m.parts.find((p) => p[0] === code); if (!has) m.parts.push([code, 100]); redraw(); requestAnimationFrame(() => setTimeout(() => { const box = bar.querySelectorAll('.part input'); const at = m.parts.findIndex((p) => p[0] === code); box[at]?.focus(); box[at]?.select(); }, 60)); };
-    bar.replaceChildren(meals, impactSelect(), el('ul', { className: 'parts', 'aria-label': `What is in ${m.name}` }, ...parts, el('li', { className: 'adder' }, searchBox('Add a food', add)), el('li', { className: 'hint', id: 'weigh' })));
-    $('impact').value = state.impact;
+    bar.replaceChildren(meals, el('ul', { className: 'parts', 'aria-label': `What is in ${m.name}` }, ...parts, el('li', { className: 'adder' }, searchBox('Add a food', add)), el('li', { className: 'hint', id: 'weigh' })));
     weigh();
   }
   const weigh = () => { const m = state.meals[app.active], g = m.parts.reduce((s, p) => s + p[1], 0); if ($('weigh')) $('weigh').textContent = m.parts.length ? `${Math.round(g).toLocaleString('en')} g in total` : 'Add what is on your plate, with the grams.'; };
@@ -195,7 +197,7 @@ export function bars(app) {
       el('label', { htmlFor: 'file' }, 'Choose a CSV file'), input,
       el('button', { type: 'button', className: 'plain', 'aria-expanded': 'false', onclick: (e) => { const p = $('paster'); p.hidden = !p.hidden; e.target.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) area.focus(); } }, 'Paste from a spreadsheet'),
       el('p', {}, files.length ? `In view: ${files.map((f) => f.name).join(', ')}` : 'or drop a file here. One column for each level, amounts last. Emissions, costs, energy: anything that adds up.'),
-      files.length ? el('button', { type: 'button', className: 'plain', onclick: () => app.setFiles([]) }, 'Clear') : el('span', { className: 'plain-links' }, 'Try ', el('button', { type: 'button', className: 'plain', onclick: () => app.example() }, 'an example'), ' or read ', el('button', { type: 'button', className: 'plain', onclick: () => $('about-box').showModal() }, 'which files work')),
+      files.length ? el('button', { type: 'button', className: 'plain', onclick: () => app.setFiles([]) }, 'Clear') : el('span', { className: 'plain-links' }, 'Try ', el('button', { type: 'button', className: 'plain', onclick: () => app.example() }, 'an example'), ' or read ', el('button', { type: 'button', className: 'plain', onclick: () => openMenu('how', 'own-data') }, 'which files work')),
       wrong ? el('p', { className: 'wrong', role: 'alert' }, wrong) : null,
       el('div', { id: 'paster', className: 'paster', hidden: true }, area, el('button', { type: 'button', className: 'go', onclick: () => { if (area.value.trim()) app.take([{ name: `Table ${files.length + 1}`, text: () => area.value }]); } }, 'Show it')));
     input.onchange = () => app.take([...input.files]);
@@ -207,6 +209,7 @@ export function bars(app) {
 
   return (wrong) => {
     tabs();
+    examples();
     if (state.set === 'foods') foodBar(); else if (state.set === 'meal') mealBar(); else if (state.set === 'own') ownBar(wrong); else classicBar();
   };
 }
