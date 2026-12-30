@@ -27,7 +27,7 @@ Each kind of harm also has its own kind of land, so you can tell from the pictur
 
 In 2022 the heavy fields were brown and looked like earth, while land use was also one of the things you could measure. An early version drew water around the smaller circles, which looked like water use. Now water only appears where water is counted, and ploughed soil where land is. Climate keeps its brown, but as a grain field that dried out.
 
-The numbered circles above the landscapes show where you are, as they did in 2022. Click a field and it joins the route with its name. Click an earlier step to go back, or a higher number to see more layers at once. If one of the products does not have the step you clicked, it turns grey: it is not part of that comparison. "Settings and help" holds the settings, a guide, what a point means and where the figures come from. The products of 2022 are there too, under Credits.
+The numbered circles above the landscapes show where you are, as they did in 2022. Click a field and it joins the route with its name. Click an earlier step to go back, or a higher number to see more layers at once. If one of the products does not have the step you clicked, it turns grey: it is not part of that comparison. "Settings and help" holds the settings, a guide, what a point means and where the figures come from. The products of 2022 are there too, under "2022 version".
 
 What stands on a field shows what happens there: farms with cows, pigs, chickens or sheep, orchards, cleared forest, fishing, factories, power lines, roads, chemicals, packaging, shops and kitchens. It follows from the name of the step and is there to help you find your way. It is not data.
 

@@ -562,7 +562,7 @@ function saveTable() {
   download(new Blob([`\uFEFF${toTable(l.root)}`], { type: 'text/csv' }), `${fileName(nameOf(l))}.csv`);
   say(`Table of ${nameOf(l)} saved.`);
 }
-for (const b of document.querySelectorAll('[data-do]')) b.onclick = { share, image: saveImage, table: saveTable, tour: () => { closeMenu(); tour(); }, examples: () => { closeMenu(); choose('chocolate'); $('choose').scrollIntoView({ block: 'nearest' }); } }[b.dataset.do];
+for (const b of document.querySelectorAll('[data-do]')) b.onclick = { share, image: saveImage, table: saveTable, tour: () => { closeMenu(); tour(); } }[b.dataset.do];
 $('ask').onclick = () => openMenu('figures');
 
 /* ---------- a short flight for newcomers ---------- */

@@ -3,6 +3,7 @@ import { SETS, IMPACTS, ALL, BASES, foods, totals, impactOf } from './data.js';
 import { FAMILIES } from './tree.js';
 import { el, $, narrow } from './page.js';
 import { amount, brief } from './words.js';
+import { openMenu } from './menu.js';
 
 export const MOST = 3;
 const LETTERS = 'ABC';
@@ -41,17 +42,21 @@ export function bars(app) {
     for (const b of $('sets').children) b.setAttribute('aria-pressed', String(b.dataset.id === now));
   }
 
+  /* ---------- the products of 2022: chosen in the menu, the bar only says which one is in view ---------- */
   function classicBar() {
-    const s = SETS[state.set], full = state.items.length >= MOST, had = document.activeElement?.dataset?.pick;
     bar.dataset.kind = 'classic';
-    bar.replaceChildren(
-      el('span', { className: 'was' }, 'Examples from 2022'),
-      el('div', { className: 'either', role: 'group', 'aria-label': 'Example' }, ...Object.entries(SETS).map(([id, x]) => el('button', { type: 'button', data: { set: id }, 'aria-pressed': String(id === state.set), onclick: () => { app.choose(id); bar.querySelector(`[data-set=${id}]`)?.focus(); } }, x.title))),
-      s.items.length < 2 ? null : el('div', { className: 'picks', role: 'group', 'aria-label': 'Compare up to three' }, ...s.items.map((x) => {
+    bar.replaceChildren(el('button', { type: 'button', className: 'was', 'aria-haspopup': 'dialog', onclick: () => openMenu('credits', 'examples') }, 'From 2022: ', el('b', {}, SETS[state.set].title), el('u', {}, 'Change')));
+  }
+  function examples() {
+    const box = $('examples'), s = SETS[state.set], full = state.items.length >= MOST, had = box.contains(document.activeElement) && document.activeElement.dataset;
+    box.replaceChildren(
+      el('div', { className: 'either', role: 'group', 'aria-label': 'Example' }, ...Object.entries(SETS).map(([id, x]) => el('button', { type: 'button', data: { set: id }, 'aria-pressed': String(id === state.set), onclick: () => { if (id !== state.set) app.choose(id); } }, x.title))),
+      ...(s?.items.length > 1 ? [el('p', { id: 'upto' }, 'Compare up to three:'), el('div', { className: 'picks', role: 'group', 'aria-labelledby': 'upto' }, ...s.items.map((x) => {
         const on = state.items.includes(x.id);
         return el('button', { type: 'button', className: 'pick', data: { pick: x.id }, 'aria-pressed': String(on), disabled: !on && full, title: !on && full ? 'Three at a time. Switch one off first.' : null, onclick: () => app.toggle(x.id) }, x.name);
-      })));
-    if (had) bar.querySelector(`[data-pick="${had}"]`)?.focus();
+      }))] : []),
+      s ? el('button', { type: 'button', className: 'go see', data: { close: '' } }, 'See the landscapes') : '');
+    if (had) box.querySelector(had.set ? `[data-set="${had.set}"]` : `[data-pick="${had.pick}"]`)?.focus();
   }
 
   async function foodBar() {
@@ -204,6 +209,7 @@ export function bars(app) {
 
   return (wrong) => {
     tabs();
+    examples();
     if (state.set === 'foods') foodBar(); else if (state.set === 'meal') mealBar(); else if (state.set === 'own') ownBar(wrong); else classicBar();
   };
 }

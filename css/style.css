@@ -27,7 +27,7 @@ h1 { font-size: 1.32rem; font-weight: 720; letter-spacing: -.02em; margin: 0; wh
 
 /* searching goes next to the menu, everything longer gets a row of its own */
 .choose { order: 5; flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; position: relative; z-index: 10; }
-.choose[data-kind=foods] { order: 0; flex: 1 1 160px; }
+.choose[data-kind=foods], .choose[data-kind=classic] { order: 0; flex: 1 1 160px; }
 .field { display: inline-flex; align-items: center; gap: 7px; font-size: .94rem; }
 .field span { color: var(--soft); }
 .pick { border: 1.5px solid var(--line); background: var(--sheet); border-radius: 99px; padding: 6px 14px; font-size: .94rem; }
@@ -200,11 +200,15 @@ main { display: contents; }
 .noscript { padding: 0 24px; }
 .said { position: fixed; z-index: 30; left: 50%; bottom: 26px; transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 8px; padding: 10px 16px; }
 
-.was { font-weight: 600; margin-right: 4px; }
-.choose .picks { display: flex; flex-wrap: wrap; gap: 8px; }
-.choose .picks .pick { padding: 5px 13px; font-size: .9rem; }
+.was { border: 0; background: none; padding: 8px 10px; border-radius: 8px; font-size: .94rem; color: var(--soft); white-space: nowrap; }
+.was:hover { background: #e0e8d4; }
+.was b { color: var(--ink); font-weight: 600; } .was u { margin-left: 10px; text-underline-offset: 3px; text-decoration-color: #a9b79a; }
+.examples { margin: 12px 0 26px; } .examples .either { display: flex; } .examples .either button { flex: 1; }
+.examples p { margin: 16px 0 8px; } .picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.see { display: none; }
 .heads .out { opacity: .55; }
 @media (max-width: 1120px) and (min-width: 821px) { body { grid-template-columns: minmax(0, 1fr) 312px; } .panel { padding: 18px 16px 12px; } #gear span { display: none; } .top { column-gap: 8px; } .tabs button { padding: 8px 9px; } }
+@media (max-width: 1340px) { .choose[data-kind=classic] { order: 5; flex-basis: 100%; } .was { margin-left: -10px; } }
 @media (max-width: 1100px) { .route .deeper { font-size: 0; margin: 0 6px 0 10px; padding: 12px 0; } .choose[data-kind=foods] { order: 5; flex-basis: 100%; } }
 @media (min-width: 821px) and (min-height: 600px) { body { height: 100vh; height: 100dvh; overflow: hidden; } .stage { min-height: 200px; } }
 @media (max-width: 820px) {
@@ -217,12 +221,13 @@ main { display: contents; }
   #gear { margin-right: -7px; }
   body, main { display: block; }
   .view { padding: 10px 0 0; }
-  .choose, .choose[data-kind=foods] { order: 5; flex: 1 1 100%; padding-top: 6px; }
+  .choose, .choose[data-kind] { order: 5; flex: 1 1 100%; padding-top: 6px; }
   .choose .hint { display: none; }
   .choose #weigh { display: inline; margin: 0; }
   .seek { flex: 1 1 100%; min-width: 0; }
-  .meals, .choose .picks { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; margin: 0 -16px; padding: 1px 16px; width: calc(100% + 32px); flex: none; }
-  .meals > *, .picks > * { flex: none; }
+  .see { display: block; width: 100%; margin-top: 20px; }
+  .meals { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; justify-content: flex-start; margin: 0 -16px; padding: 1px 16px; width: calc(100% + 32px); flex: none; }
+  .meals > * { flex: none; }
   .part { flex: 1 1 100%; }
   .part > span { flex: 1; }
   .part .off { padding: 10px 14px; }
@@ -245,6 +250,6 @@ main { display: contents; }
   .takeaway button { padding: 11px 0; font-size: .97rem; }
   .caption { position: fixed; left: 10px; bottom: 10px; width: calc(100% - 20px); padding: 14px 16px; }
   .caption p { font-size: 1rem; margin-bottom: 8px; }
-  .menu-top { padding: 8px 4px 0 8px; } .page { padding: 18px 18px 30px; }
+  .menu-top { padding: 8px 4px 0 8px; } .menu-tabs button { padding: 9px 8px 10px; font-size: .95rem; } .menu-tabs span { display: none; } .page { padding: 18px 18px 30px; }
 }
 @media print { .choose, #gear, .takeaway { display: none; } }
