@@ -108,7 +108,7 @@ main { display: contents; }
 .caption button:hover { background: #e8eede; }
 .caption button.go { background: var(--hedge); color: #fff; font-weight: 580; }
 
-.route { position: relative; overflow-x: auto; scrollbar-width: none; padding: 4px 4px 12px; min-height: 48px; flex: none; }
+.route { position: relative; overflow-x: auto; scrollbar-width: none; padding: 4px 4px 24px; min-height: 60px; flex: none; }
 .route ol { display: flex; align-items: center; list-style: none; width: max-content; margin: 0 auto; padding: 0; }
 .route li { flex: none; display: flex; align-items: center; }
 .route button { border: 0; background: none; padding: 0 3px; min-height: 32px; display: flex; align-items: center; gap: 8px; border-radius: 99px; white-space: nowrap; }
@@ -241,7 +241,7 @@ main { display: contents; }
   .heads .card canvas { width: 60px; height: 60px; display: block; margin-bottom: 3px; }
   .heads .card > button[aria-pressed=true] { border-color: var(--hedge); box-shadow: inset 0 0 0 1px var(--hedge); }
   .heads h2 { font-size: .88rem; } .heads p { font-size: .82rem; line-height: 1.3; }
-  .route { padding: 2px 16px 8px; }
+  .route { padding: 2px 16px 12px; min-height: 52px; }
   .route button { min-width: 36px; min-height: 38px; justify-content: center; }
   .route .named + .named::before { width: 14px; margin: 0 3px; }
   .route .deeper { font-size: 0; margin: 0 6px; padding: 12px 0; }
