@@ -97,7 +97,7 @@ The files of 2022 work as well. They have a row per step: `id`, `parent_id` (emp
 
 ## Running it
 
-There is no build step. The page is HTML, CSS and JavaScript modules, and GitHub Pages serves the files as they are.
+There is no build step. The page is HTML, CSS and JavaScript modules, and GitHub Pages serves the files as they are. Every change to the `main` branch is published there automatically, usually within a minute.
 
 ```bash
 npm start        # http://localhost:8080
